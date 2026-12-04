@@ -326,6 +326,51 @@ xipher_urls:
 	}
 }
 
+func TestLoadConfigPostQuantumDefault(t *testing.T) {
+	dir := t.TempDir()
+	base := `
+server:
+  port: 8080
+seed_file: /tmp/xkms.seed
+providers:
+  corp:
+    name: Corporate
+    issuer_url: https://sso.example.com
+    client_id: xkms
+    redirect_uri: https://xkms.example.com/callback
+    claims:
+      user: email
+auth_header:
+  type: bearer
+credential:
+  key: true
+xipher_urls:
+  default: https://xipher.org/app
+`
+	load := func(name, extra string) *Config {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(base+extra), 0600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := LoadConfig(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	if c := load("default.yaml", ""); !c.PostQuantum {
+		t.Fatal("unset post_quantum should default to true")
+	}
+	if c := load("off.yaml", "post_quantum: false\n"); c.PostQuantum {
+		t.Fatal("explicit post_quantum: false should be honored")
+	}
+	if c := load("on.yaml", "post_quantum: true\n"); !c.PostQuantum {
+		t.Fatal("explicit post_quantum: true should be honored")
+	}
+}
+
 func TestHandleRootLaunchesXipherHomeURL(t *testing.T) {
 	s := testServer(make([]byte, 64))
 	s.cfg.XipherHomeURL = "https://xipher.org/app"

@@ -864,7 +864,7 @@ function handlePasskeyError(err, phase) {
 // stored preference immediately (not just when the profile modal opens).
 quantumSafeToggle.checked = isQuantumSafe();
 
-// Quantum-safe is a standalone derivation preference, independent of the key
+// Post-quantum is a standalone derivation preference, independent of the key
 // setup above: the public key is always re-derived from the stored identity, so
 // toggling it re-derives the current key immediately (no "Save & apply" needed).
 onOptional(quantumSafeToggle, "change", async () => {
@@ -875,12 +875,12 @@ onOptional(quantumSafeToggle, "change", async () => {
             await refreshIdentity();
         }
         showToast(
-            quantumSafeToggle.checked ? "Quantum-safe encryption enabled." : "Quantum-safe encryption disabled.",
+            quantumSafeToggle.checked ? "Post-quantum encryption enabled." : "Post-quantum encryption disabled.",
             "success"
         );
     } catch (error) {
-        console.error("Failed to update quantum-safe mode:", error);
-        showToast("Failed to update quantum-safe mode.", "error");
+        console.error("Failed to update post-quantum mode:", error);
+        showToast("Failed to update post-quantum mode.", "error");
         // Revert the visual state to the actual stored preference.
         quantumSafeToggle.checked = isQuantumSafe();
     } finally {

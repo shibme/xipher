@@ -41,10 +41,11 @@ func secretKeyFromSeed(args []js.Value) (any, error) {
 
 func getPublicKey(args []js.Value) (any, error) {
 	if len(args) != 1 && len(args) != 2 {
-		return nil, fmt.Errorf("supported arguments: secret key (required), quantum safe (optional)")
+		return nil, fmt.Errorf("supported arguments: secret key (required), quantum safe (defaults to true)")
 	}
 	secret := args[0].String()
-	quantumSafe := false
+	// Post-quantum is the default; pass false explicitly for classic ECC.
+	quantumSafe := true
 	if len(args) == 2 {
 		quantumSafe = args[1].Bool()
 	}

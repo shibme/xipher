@@ -91,7 +91,8 @@ config:
     # with Continue / Cancel. Default true.
     remember: true
 
-  # Serve quantum-safe hybrid public keys (X25519 + ML-KEM-1024) instead of ECC-only.
+  # Serve quantum-safe hybrid public keys (X25519 + ML-KEM-1024). Defaults to
+  # true; set false to serve ECC-only keys.
   post_quantum: true  # true | false
 
   # REQUIRED. Xipher app URLs for browser provider flow.

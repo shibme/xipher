@@ -101,7 +101,9 @@ type rawConfig struct {
 		RedirectDelay *int  `yaml:"redirect_delay"`
 		Remember      *bool `yaml:"remember"`
 	} `yaml:"login"`
-	PostQuantum bool `yaml:"post_quantum"`
+	// *bool so an unset value is distinguishable from an explicit false; nil
+	// takes the default (true).
+	PostQuantum *bool `yaml:"post_quantum"`
 	XipherURLs  struct {
 		Default string   `yaml:"default"`
 		Allowed []string `yaml:"allowed"`
@@ -161,7 +163,8 @@ type Config struct {
 
 	// PostQuantum controls the kind of public key served by the public /xpk
 	// endpoints: quantum-safe hybrid (X25519 + ML-KEM-1024) when true, ECC when
-	// false. It does not affect the sealed-credential flow.
+	// false. Defaults to true when unset. It does not affect the
+	// sealed-credential flow.
 	PostQuantum bool
 
 	// AllowedCallbackURLs is the allowlist of xipher app URLs (the xcb param),
@@ -229,10 +232,11 @@ func LoadConfig(path string) (*Config, error) {
 	}
 
 	c := &Config{
-		SeedFile:    raw.SeedFile,
-		PubKeyPath:  normalizePathPrefix(raw.PubKeyPath),
-		Providers:   providers,
-		PostQuantum: raw.PostQuantum,
+		SeedFile:   raw.SeedFile,
+		PubKeyPath: normalizePathPrefix(raw.PubKeyPath),
+		Providers:  providers,
+		// Post-quantum is the default; only an explicit false opts out.
+		PostQuantum: raw.PostQuantum == nil || *raw.PostQuantum,
 	}
 	c.Server.Host = raw.Server.Host
 	c.Server.Port = raw.Server.Port

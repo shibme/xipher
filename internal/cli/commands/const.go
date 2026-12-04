@@ -98,12 +98,22 @@ var (
 		},
 	}
 
-	// Quantum-safe encryption
+	// Quantum-safe encryption (on by default)
 	quantumSafeFlag = boolFlag{
 		flagDef: flagDef{
 			name:      "quantum-safe",
 			shorthand: "q",
-			usage:     "Use quantum-safe hybrid cryptography (X25519 + ML-KEM-1024)",
+			usage:     "Use quantum-safe hybrid cryptography (X25519 + ML-KEM-1024); on by default",
+		},
+		value: true,
+	}
+
+	// Classic ECC encryption (opt out of post-quantum)
+	eccFlag = boolFlag{
+		flagDef: flagDef{
+			name:      "ecc",
+			shorthand: "e",
+			usage:     "Use classic ECC instead of post-quantum (X25519 + ML-KEM-1024)",
 		},
 	}
 

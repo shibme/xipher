@@ -94,7 +94,7 @@ async function genXipherSecretKeyFromSeed(seed) {
     return xipherKeyOutput.result;
 }
 
-async function genXipherPublicKey(xipherSecret, quantumSafe) {
+async function genXipherPublicKey(xipherSecret, quantumSafe = true) {
     const xipherPublicKeyOutput = await window.xipherGetPublicKey(xipherSecret, !!quantumSafe);
     if (xipherPublicKeyOutput.error || !xipherPublicKeyOutput.result) {
         throw new Error(xipherPublicKeyOutput.error ? xipherPublicKeyOutput.error : "Failed to get public key");

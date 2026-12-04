@@ -42,7 +42,9 @@ There are two ways to obtain a secret key:
 
 > **💡 Note:**
 >
-> Enable **quantum-safe** mode when deriving a public key to use ML-KEM (Kyber-1024) alongside Curve25519, protecting against future quantum attacks. It produces larger keys and ciphertext.
+> **Post-quantum (quantum-safe) mode is on by default.** It uses ML-KEM (Kyber-1024) alongside Curve25519,
+> protecting against future quantum attacks. It is relatively more secure than the classic ECC-only mode but
+> produces larger keys and ciphertext. Pass `--ecc` on the CLI or turn the web toggle off to use classic ECC.
 
 ### Symmetric vs asymmetric
 
@@ -121,8 +123,8 @@ xipher keygen
 # Auto-generate a random secret key and show its public key
 xipher keygen --auto
 
-# Quantum-safe public key
-xipher keygen --quantum-safe
+# Classic ECC public key (post-quantum is the default)
+xipher keygen --ecc
 
 # Write the public key to a file
 xipher keygen --public-key-file mykey.xpk
@@ -131,7 +133,8 @@ xipher keygen --public-key-file mykey.xpk
 | Flag | Short | Description |
 | --- | --- | --- |
 | `--auto` | `-a` | Auto-generate a secret key |
-| `--quantum-safe` | `-q` | Use quantum-safe cryptography |
+| `--quantum-safe` | `-q` | Use quantum-safe hybrid cryptography (default) |
+| `--ecc` | `-e` | Use classic ECC instead of post-quantum |
 | `--public-key-file` | `-p` | Path to write the public key file |
 | `--ignore-password-policy` |  | Skip the password strength check |
 
@@ -389,7 +392,7 @@ To set up a passkey, open ⚙️ Settings and choose **Passkey** as the key sour
 
 ### Post-quantum encryption
 
-Next to your shareable link is a **Post-quantum encryption** toggle. When on, Xipher uses a hybrid key exchange that combines Curve25519 (X25519) with ML-KEM-1024 (FIPS 203 / Kyber) instead of X25519 alone. The hybrid stays secure as long as *either* primitive is unbroken, which guards against "harvest-now, decrypt-later" attacks - where an adversary records ciphertext today to decrypt once a quantum computer can break classical ECC.
+Next to your shareable link is a **Post-quantum encryption** toggle, **on by default**. When on, Xipher uses a hybrid key exchange that combines Curve25519 (X25519) with ML-KEM-1024 (FIPS 203 / Kyber) instead of X25519 alone. It is relatively more secure than the classic ECC-only mode: the hybrid stays secure as long as *either* primitive is unbroken, which guards against "harvest-now, decrypt-later" attacks - where an adversary records ciphertext today to decrypt once a quantum computer can break classical ECC.
 
 Because your public key is always re-derived from your stored identity, you can switch it on or off at any time without changing your password or secret key; your shareable link updates instantly. The tradeoff is a larger public key and ciphertext (~1.6 KB vs ~33 bytes for the key-exchange portion). See the [architecture](#arch-primitives) section for the full cryptographic details.
 
@@ -669,7 +672,8 @@ login:
 
 # Quantum-safe public keys served at /xpk/… endpoints (does not affect
 # the sealed-credential flow - that seals to the requester's own key).
-post_quantum: false
+# Defaults to true when unset; set false to serve ECC-only keys.
+post_quantum: true
 
 # Xipher app URLs. default is optional only when allowed lists at least one
 # origin: bare visits to https://xkms.example.com then redirect there with
@@ -773,7 +777,7 @@ The `/xpk/` endpoints send `Access-Control-Allow-Origin: *` so the browser-based
 
 The `/xpk/` prefix is configurable via `pubkey_path` in the config (defaults to `/xpk/`). The examples below use the default.
 
-The public key kind (ECC or quantum-safe hybrid) is controlled by `post_quantum` in the config. A sender can encrypt directly to any entity by pointing Xipher at the XKMS host:
+The public key kind (ECC or quantum-safe hybrid) is controlled by `post_quantum` in the config, which defaults to the hybrid. A sender can encrypt directly to any entity by pointing Xipher at the XKMS host:
 
 ```bash
 # Encrypt to a group - Xipher resolves the public key automatically
@@ -950,8 +954,8 @@ func main() {
 		panic(err)
 	}
 
-	// Derive the public key (pass true for quantum-safe)
-	publicKey, err := secretKey.PublicKey(false)
+	// Derive the public key (pass true for post-quantum; pass false for classic ECC)
+	publicKey, err := secretKey.PublicKey(true)
 	if err != nil {
 		panic(err)
 	}
@@ -1019,8 +1023,8 @@ Load the Xipher WASM module to call its functions directly from JavaScript. Ever
 // Generate a random secret key
 const sk = await xipherNewSecretKey();          // { result: "XSK_..." }
 
-// Derive a public key (second arg = quantum-safe)
-const pk = await xipherGetPublicKey(sk.result, false);
+// Derive a public key (second arg = quantum-safe; defaults to true when omitted)
+const pk = await xipherGetPublicKey(sk.result, true);
 
 // Encrypt and decrypt a string
 const ct = await xipherEncryptStr(pk.result, "Hello");
@@ -1091,7 +1095,7 @@ jobs:
 
 ## Security
 
-- **Algorithms:** Argon2id (key derivation), Curve25519 with ephemeral key exchange, ML-KEM / Kyber-1024 (post-quantum, optional), XChaCha20-Poly1305 (symmetric), Zlib (compression).
+- **Algorithms:** Argon2id (key derivation), Curve25519 with ephemeral key exchange, ML-KEM / Kyber-1024 (post-quantum, on by default), XChaCha20-Poly1305 (symmetric), Zlib (compression).
 - **Password strength matters**: password-based keys are only as strong as the password. Prefer long passphrases.
 - **Random keys can't be recovered**: store `XSK_…` keys safely.
 - **Compression can leak** information about plaintext patterns; use it thoughtfully.
@@ -1146,7 +1150,7 @@ Xipher enables **key/password-based asymmetric encryption**: public keys can be 
 | Layer | Mechanism |
 | --- | --- |
 | Key derivation | Argon2id (password) or 64 bytes from `crypto/rand` (direct) |
-| Key exchange (KEM) | Curve25519 (X25519), or a hybrid of X25519 + ML-KEM / Kyber-1024 in quantum-safe mode |
+| Key exchange (KEM) | Curve25519 (X25519), or a hybrid of X25519 + ML-KEM / Kyber-1024 when post-quantum is enabled (default) |
 | Data encryption (DEM) | XChaCha20-Poly1305 AEAD over 64 KB chunks, optional zlib |
 | Encoding | Base32 with an `XCT_` prefix (optional, for text transport) |
 
@@ -1165,7 +1169,7 @@ Xipher enables **key/password-based asymmetric encryption**: public keys can be 
 | Mode | Classical | Quantum | Public key |
 | --- | --- | --- | --- |
 | ECC (Curve25519) | ~128-bit | none | 33 bytes (1 + 32) |
-| Quantum-safe (X25519 + ML-KEM-1024) | ~256-bit | ~230-bit | 1601 bytes (1 + 32 + 1568) |
+| Post-quantum (X25519 + ML-KEM-1024, default) | ~256-bit | ~230-bit | 1601 bytes (1 + 32 + 1568) |
 
 The 64-byte secret key seeds every algorithm: the ECC private key is `SHA-256` of the base key, while Kyber uses the base key as its seed. Password-based secret keys are never serialized; only the public key they derive can be shared.
 
@@ -1197,7 +1201,7 @@ A message spanning more than one chunk derives a distinct nonce per chunk from t
 
 - **Confidentiality & integrity:** XChaCha20-Poly1305 is AEAD; the Poly1305 tag is verified per chunk, so tampering is caught immediately rather than after full decryption.
 - **Forward secrecy:** asymmetric encryption uses a fresh ephemeral key per operation, so compromising one message's key does not expose others.
-- **Quantum resistance:** ECC mode is vulnerable to Shor's algorithm; enable quantum-safe mode (hybrid X25519 + ML-KEM-1024) for long-term security, which stays secure as long as either primitive is unbroken.
+- **Quantum resistance:** ECC mode is vulnerable to Shor's algorithm; post-quantum mode (hybrid X25519 + ML-KEM-1024) is on by default for long-term security and stays secure as long as either primitive is unbroken.
 - **Password strength:** password-based keys are only as strong as the password. Argon2id is memory-hard to resist GPU/ASIC attacks, but weak passwords remain dictionary-attackable, so prefer long passphrases.
 - **Compression leakage:** compressing before encryption can leak information about plaintext patterns (CRIME-style). Use it thoughtfully on sensitive data.
 

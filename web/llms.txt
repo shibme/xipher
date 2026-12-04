@@ -1,6 +1,6 @@
 # Xipher
 
-> Xipher is a free, open-source (MIT) tool for key/password-based asymmetric encryption, with optional post-quantum security. A receiver shares a public key (often derived from a password); a sender encrypts against it; only the holder of the matching secret key or password can decrypt. It ships as a CLI, a browser app (WebAssembly), a Go library, and a GitHub Action.
+> Xipher is a free, open-source (MIT) tool for key/password-based asymmetric encryption, with post-quantum security on by default. A receiver shares a public key (often derived from a password); a sender encrypts against it; only the holder of the matching secret key or password can decrypt. It ships as a CLI, a browser app (WebAssembly), a Go library, and a GitHub Action.
 
 The canonical documentation is **https://xipher.org/docs.md** — a single Markdown file covering the CLI, web app, Go library, WebAssembly module, credential-provider protocol, XKMS server, and cryptographic architecture. Every other resource here points back to it. The human-readable rendering is https://xipher.org/docs/ and contains the same content.
 

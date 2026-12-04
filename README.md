@@ -1,7 +1,7 @@
 <div align="center">
 	<img src="https://xipher.org/assets/images/logo.svg" width="128" alt="Xipher Logo">
 	<h1>Xipher</h1>
-	<p><strong>Key/password-based asymmetric encryption with optional post-quantum security</strong></p>
+	<p><strong>Key/password-based asymmetric encryption with post-quantum security on by default</strong></p>
 	
 [![Go Reference](https://pkg.go.dev/badge/xipher.org/xipher.svg)](https://pkg.go.dev/xipher.org/xipher)
 [![Go Report Card](https://goreportcard.com/badge/xipher.org/xipher)](https://goreportcard.com/report/xipher.org/xipher)
@@ -13,13 +13,13 @@
 
 ## Overview
 
-Xipher is a collection of cryptographic primitives for key/password-based asymmetric encryption, with optional post-quantum security. It lets you share encrypted data between parties over insecure channels using public keys derived from passwords.
+Xipher is a collection of cryptographic primitives for key/password-based asymmetric encryption, with post-quantum security on by default. It lets you share encrypted data between parties over insecure channels using public keys derived from passwords.
 
 ## Features
 
 - Asymmetric encryption using key/password-derived public keys
 - Stream processing with built-in compression
-- Quantum-safe security (optional hybrid X25519 + ML-KEM-1024 support)
+- Post-quantum security by default (hybrid X25519 + ML-KEM-1024)
 - Available as CLI tool, Go library, WebAssembly module, and web interface
 - Optimized for both small and large data
 
@@ -60,8 +60,10 @@ Full command reference, flags, and copy-paste examples for the CLI, GitHub Actio
 
 ## Technical Details
 
-Argon2id key derivation, Curve25519 / X25519 (with an optional quantum-safe hybrid that combines X25519 and ML-KEM-1024), and XChaCha20-Poly1305. See the [cryptographic primitives](https://xipher.org/docs/#arch-primitives) for parameters, security levels, and the data format.
+Argon2id key derivation, Curve25519 / X25519 (with a post-quantum hybrid that combines X25519 and ML-KEM-1024, on by default for new keys), and XChaCha20-Poly1305. See the [cryptographic primitives](https://xipher.org/docs/#arch-primitives) for parameters, security levels, and the data format.
 
+> **Note**: Post-quantum (hybrid X25519 + ML-KEM-1024) is now the default for new public keys in the CLI, web app, WebAssembly module, and XKMS. Secret keys are unchanged and existing ciphertext still decrypts (the algorithm is carried in the ciphertext). Pass `--ecc` on the CLI or set `post_quantum: false` in XKMS to opt out. The Go API is unchanged: `SecretKey.PublicKey(pq bool)` still takes an explicit mode.
+>
 > **Note**: v1.19+ uses Go's native ML-KEM package for post-quantum crypto ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) compliant). This breaks compatibility with previous Kyber implementations. Standard ECC encryption is unaffected.
 >
 > **Note**: Quantum-safe mode now defaults to a hybrid of X25519 and ML-KEM-1024 instead of pure ML-KEM, so security holds as long as either primitive is unbroken. Ciphertexts and public keys self-describe their algorithm, so data produced with the earlier pure ML-KEM mode still decrypts.

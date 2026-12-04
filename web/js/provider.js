@@ -526,7 +526,7 @@ async function initiateProviderFlow(rawProviderUrl, forceEcc, autoReauth, priorP
         pubKey = await genXipherPublicKey(ephemeralSecretKey, false);
         target = buildProviderUrl(providerUrl, pubKey, state);
         showToast(
-            "This provider needs a shorter request, so quantum-safe sealing was disabled for it.",
+            "This provider needs a shorter request, so post-quantum sealing was disabled for it.",
             "info",
             4000
         );

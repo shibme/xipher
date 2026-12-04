@@ -49,6 +49,9 @@ func getSecretKeyFromWebAuth(baseURL string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("encoding ephemeral key: %w", err)
 	}
+	// Keep this ephemeral handshake key ECC: it lives for one loopback exchange
+	// and a compact key keeps the callback URL short. This is not the user's
+	// long-lived public key, so the post-quantum default does not apply here.
 	ephemeralPubKey, _, err := utils.GetPublicKey(ephemeralSecret, false)
 	if err != nil {
 		return "", fmt.Errorf("deriving ephemeral public key: %w", err)

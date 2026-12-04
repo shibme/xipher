@@ -113,7 +113,7 @@
                 <div class="quantum-safe-row">
                     <div class="quantum-safe-label-row">
                         <label class="quantum-safe-label" for="quantum-safe-toggle">
-                            <input type="checkbox" id="quantum-safe-toggle" class="settings-switch-input">
+                            <input type="checkbox" id="quantum-safe-toggle" class="settings-switch-input" checked>
                             <span class="settings-switch" aria-hidden="true"></span>
                             <span class="quantum-safe-text">Post-quantum encryption</span>
                         </label>
@@ -121,8 +121,9 @@
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                         </a>
                     </div>
-                    <p class="quantum-safe-note">Post-quantum protection using ML-KEM. Re-derives your public key
-                        instantly. No need to change your password or secret key.</p>
+                    <p class="quantum-safe-note">Post-quantum protection uses ML-KEM alongside X25519 and is
+                        relatively more secure than the classic ECC algorithm. It re-derives your public key
+                        instantly - no need to change your password or secret key.</p>
                 </div>
             </div>
 

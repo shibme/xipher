@@ -23,6 +23,10 @@ func keygenCommand() *cobra.Command {
 				ignoreFlag, _ := cmd.Flags().GetBool(ignorePasswordCheckFlag.name)
 				autoGen, _ := cmd.Flags().GetBool(autoGenerateSecretKey.name)
 				quantumSafe, _ := cmd.Flags().GetBool(quantumSafeFlag.name)
+				useEcc, _ := cmd.Flags().GetBool(eccFlag.name)
+				// Post-quantum is on by default; --ecc opts out. --quantum-safe=false
+				// also disables it, so scripts that already pass it keep working.
+				quantumSafe = quantumSafe && !useEcc
 				var secret string
 				var err error
 				if autoGen {
@@ -50,6 +54,7 @@ func keygenCommand() *cobra.Command {
 				if err != nil {
 					exitOnError(err, jsonFormat)
 				}
+				resultMap["postQuantum"] = quantumSafe
 				if publicKeyFilePath != "" {
 					if !strings.HasSuffix(publicKeyFilePath, xipherPubKeyFileExt) {
 						publicKeyFilePath += xipherPubKeyFileExt
@@ -79,6 +84,11 @@ func keygenCommand() *cobra.Command {
 				if jsonFormat {
 					fmt.Println(toJsonString(resultMap))
 				} else {
+					if quantumSafe {
+						fmt.Println("Post-quantum:", color.GreenString("on (X25519 + ML-KEM-1024)"))
+					} else {
+						fmt.Println("Post-quantum:", color.YellowString("off (ECC)"))
+					}
 					fmt.Println("This public key is safe to share with anyone.")
 				}
 			},
@@ -87,6 +97,7 @@ func keygenCommand() *cobra.Command {
 		keygenCmd.Flags().StringP(publicKeyFileFlag.fields())
 		keygenCmd.Flags().BoolP(autoGenerateSecretKey.fields())
 		keygenCmd.Flags().BoolP(quantumSafeFlag.fields())
+		keygenCmd.Flags().BoolP(eccFlag.fields())
 	}
 	return keygenCmd
 }

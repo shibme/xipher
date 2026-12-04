@@ -272,7 +272,8 @@ type PublicKey struct {
 //
 // The hybrid mode combines classical X25519 with post-quantum ML-KEM-1024, providing
 // resistance against quantum computer attacks while retaining classical security if
-// either primitive is broken. It results in larger key sizes and ciphertext.
+// either primitive is broken. It results in larger key sizes and ciphertext. Most
+// callers should pass true; the CLI, web app, WebAssembly module, and XKMS default to it.
 //
 // Returns an error if key derivation fails.
 //

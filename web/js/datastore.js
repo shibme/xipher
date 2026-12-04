@@ -1,6 +1,10 @@
 const burialCache = new Map();
 const xipherSecretStoreId = "xipherSecret";
 const xipherPublicKeyStoreId = "xipherPublicKey";
+// Records which derivation mode produced the cached public key ("pq" | "ecc").
+// Without it, a key cached under the old ECC default would survive the switch
+// to post-quantum-by-default and the toggle would appear to do nothing.
+const xipherPublicKeyModeStoreId = "xipherPublicKeyMode";
 const xipherQuantumSafeStoreId = "xipherQuantumSafe";
 // Identity metadata sidecars (non-secret: a display name, an id/email, and the
 // URL of the provider that issued the key). Stored in plain localStorage
@@ -209,21 +213,19 @@ async function digXipherSecret() {
     };
 }
 
-// Quantum-safe preference for public key derivation.
+// Quantum-safe preference for public key derivation. Post-quantum is on by
+// default, so only an explicit "false" opts out.
 function isQuantumSafe() {
-    return localStorage.getItem(xipherQuantumSafeStoreId) === "true";
+    return localStorage.getItem(xipherQuantumSafeStoreId) !== "false";
 }
 
 function setQuantumSafe(enabled) {
     const current = isQuantumSafe();
     if (current !== !!enabled) {
-        if (enabled) {
-            localStorage.setItem(xipherQuantumSafeStoreId, "true");
-        } else {
-            localStorage.removeItem(xipherQuantumSafeStoreId);
-        }
+        localStorage.setItem(xipherQuantumSafeStoreId, enabled ? "true" : "false");
         // Invalidate the cached public key so it gets re-derived.
         localStorage.removeItem(xipherPublicKeyStoreId);
+        localStorage.removeItem(xipherPublicKeyModeStoreId);
         return true;
     }
     return false;
@@ -270,6 +272,7 @@ async function setXipherSecret(xipherSecret, durationMs = MAX_TIMEOUT_MS) {
     if (!current || current.key !== xipherSecret) {
         await buryXipherSecret(xipherSecret, durationMs);
         localStorage.removeItem(xipherPublicKeyStoreId);
+        localStorage.removeItem(xipherPublicKeyModeStoreId);
         // A manual key/password change makes this a fresh self-issued identity:
         // drop any provider metadata and let the name default again. (The
         // provider flow uses setProviderIdentity instead, which sets these.)
@@ -333,6 +336,7 @@ async function setProviderIdentity(xipherSecret, providerUrl, name, id, type, pe
         localStorage.removeItem(xipherSecretStoreId);
     }
     localStorage.removeItem(xipherPublicKeyStoreId);
+    localStorage.removeItem(xipherPublicKeyModeStoreId);
     localStorage.setItem(xipherProviderStoreId, providerUrl);
     setIdentityField(xipherNameStoreId, name);
     // An id is stored whenever it has a value. The type (the entity kind the id
@@ -367,10 +371,15 @@ async function getXipherSecret() {
 
 async function getPublicKey() {
     const xipherSecret = await getXipherSecret();
+    const quantumSafe = isQuantumSafe();
+    const mode = quantumSafe ? "pq" : "ecc";
     let xipherPublicKey = localStorage.getItem(xipherPublicKeyStoreId);
-    if (!xipherPublicKey) {
-        xipherPublicKey = await genXipherPublicKey(xipherSecret, isQuantumSafe());
+    // Re-derive when the cache is empty or was produced by the other mode
+    // (e.g. an ECC key cached before post-quantum became the default).
+    if (!xipherPublicKey || localStorage.getItem(xipherPublicKeyModeStoreId) !== mode) {
+        xipherPublicKey = await genXipherPublicKey(xipherSecret, quantumSafe);
         localStorage.setItem(xipherPublicKeyStoreId, xipherPublicKey);
+        localStorage.setItem(xipherPublicKeyModeStoreId, mode);
     }
     return xipherPublicKey;
 }
@@ -457,6 +466,7 @@ function clearStoredIdentity() {
     burialCache.clear();
     localStorage.removeItem(xipherSecretStoreId);
     localStorage.removeItem(xipherPublicKeyStoreId);
+    localStorage.removeItem(xipherPublicKeyModeStoreId);
     localStorage.removeItem(xipherNameStoreId);
     localStorage.removeItem(xipherTypeStoreId);
     localStorage.removeItem(xipherIdValueStoreId);

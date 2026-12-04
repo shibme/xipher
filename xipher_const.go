@@ -1,5 +1,5 @@
 // Package xipher provides a collection of cryptographic primitives
-// for key/password-based asymmetric encryption, with optional post-quantum security.
+// for key/password-based asymmetric encryption, with post-quantum cryptography support.
 //
 // Xipher allows secure data sharing between two parties over an insecure channel
 // using asymmetric encryption. The sender encrypts data using a public key
@@ -21,7 +21,7 @@
 //	}
 //
 //	// Generate public key
-//	publicKey, err := secretKey.PublicKey(false)
+//	publicKey, err := secretKey.PublicKey(true)
 //	if err != nil {
 //		panic(err)
 //	}
@@ -135,7 +135,7 @@ const (
 	// web is the official website URL.
 	web = "https://xipher.org"
 	// description is the application description.
-	description = "Xipher is a collection of cryptographic primitives for key/password-based asymmetric encryption, with optional post-quantum security."
+	description = "Xipher is a collection of cryptographic primitives for key/password-based asymmetric encryption, with post-quantum cryptography support."
 	// art is the ASCII art logo.
 	art = `
   xxxxxxxxx      xxxxxxxxx  

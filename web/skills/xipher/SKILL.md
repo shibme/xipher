@@ -1,6 +1,6 @@
 ---
 name: xipher
-description: Encrypt and decrypt text, files, and streams with the Xipher CLI, including password-derived public keys, published key URLs, and optional post-quantum (X25519 + ML-KEM-1024) mode. Use when a user needs to share a secret over an insecure channel without a server, or asks how to encrypt data with xipher.
+description: Encrypt and decrypt text, files, and streams with the Xipher CLI, including password-derived public keys, published key URLs, and post-quantum (X25519 + ML-KEM-1024) mode, on by default. Use when a user needs to share a secret over an insecure channel without a server, or asks how to encrypt data with xipher.
 license: MIT
 ---
 
@@ -27,9 +27,11 @@ Check with `xipher version`. Every command supports `--help`.
 # Public key derived from a password (prompts)
 xipher keygen
 
-# Random key pair, or a quantum-safe public key
+# Random key pair
 xipher keygen --auto
-xipher keygen --quantum-safe
+
+# Classic ECC public key (post-quantum is the default)
+xipher keygen --ecc
 
 # Text
 xipher encrypt text -k "XPK_..." -t "message"
