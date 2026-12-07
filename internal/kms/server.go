@@ -31,6 +31,10 @@ type Server struct {
 
 	seed []byte
 
+	// openapi is the embedded contract with info.version stamped from the
+	// running binary, served at /openapi.json and rendered by /docs.
+	openapi []byte
+
 	mu     sync.Mutex
 	states map[string]providerState
 }
@@ -51,12 +55,71 @@ func NewServer(ctx context.Context, cfg *Config) (*Server, error) {
 		}
 		auths[i] = a
 	}
+	openapi, err := buildOpenAPISpec()
+	if err != nil {
+		return nil, err
+	}
 	return &Server{
-		cfg:    cfg,
-		auths:  auths,
-		seed:   seed,
-		states: make(map[string]providerState),
+		cfg:     cfg,
+		auths:   auths,
+		seed:    seed,
+		openapi: openapi,
+		states:  make(map[string]providerState),
 	}, nil
+}
+
+// route is one entry in the XKMS handler table. Keeping the table declarative
+// lets tests prove that the served routes and the OpenAPI contract agree.
+type route struct {
+	method  string
+	pattern string
+	handler http.HandlerFunc
+}
+
+// routeTable returns every route XKMS serves, in registration order.
+func (s *Server) routeTable() []route {
+	pk := s.cfg.PubKeyPath
+	return []route{
+		{"GET", "/health", s.handleHealth},
+		{"GET", "/favicon.svg", s.handleFavicon},
+		{"GET", "/favicon.ico", s.handleFavicon},
+		{"GET", "/{$}", s.handleRoot},
+		{"GET", "/login", s.handleLogin},
+		{"GET", "/callback", s.handleCallback},
+		{"GET", "/consent", s.handleConsent},
+		{"GET", "/cancel", s.handleCancel},
+		{"POST", "/api/v1/credential/user", s.handleCredentialUser},
+		{"POST", "/api/v1/credential/group/{name}", s.handleCredentialGroup},
+		{"POST", "/api/v1/credential/service", s.handleCredentialService},
+
+		// Public API documentation, served by the deployment so it always
+		// matches the running binary: interactive reference at /docs,
+		// contract at /openapi.json, and the RFC 9727 linkset pointing at both.
+		{"GET", "/openapi.json", s.handleOpenAPI},
+		{"GET", "/docs", s.handleDocs},
+		{"GET", "/docs/{asset}", s.handleDocsAsset},
+		{"GET", "/.well-known/api-catalog", s.handleAPICatalog},
+
+		// Public, unauthenticated public-key endpoints (xipher resolver format).
+		// Path: {pubkey_path}{provider}/{type}/{id}/.well-known/xipher
+		// The prefix defaults to /xpk/ and is configurable via config.PubKeyPath.
+		// These carry permissive CORS so any origin's browser may read them; the
+		// OPTIONS route answers CORS preflight for the whole subtree.
+		{"GET", pk + "{provider}/user/{id}/.well-known/xipher", s.handlePublicKeyUser},
+		{"GET", pk + "{provider}/group/{id}/.well-known/xipher", s.handlePublicKeyGroup},
+		{"GET", pk + "{provider}/service/{id}/.well-known/xipher", s.handlePublicKeyService},
+		{"OPTIONS", pk, s.handlePublicKeyPreflight},
+	}
+}
+
+// routes builds the HTTP handler table. It is separate from Run so tests can
+// assert that the routes and the embedded OpenAPI contract stay in sync.
+func (s *Server) routes() *http.ServeMux {
+	mux := http.NewServeMux()
+	for _, rt := range s.routeTable() {
+		mux.HandleFunc(rt.method+" "+rt.pattern, rt.handler)
+	}
+	return mux
 }
 
 // Run starts the HTTP server and blocks until ctx is cancelled, then shuts
@@ -64,33 +127,9 @@ func NewServer(ctx context.Context, cfg *Config) (*Server, error) {
 func (s *Server) Run(ctx context.Context) error {
 	defer s.zeroSeed()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", s.handleHealth)
-	mux.HandleFunc("GET /favicon.svg", s.handleFavicon)
-	mux.HandleFunc("GET /favicon.ico", s.handleFavicon)
-	mux.HandleFunc("GET /{$}", s.handleRoot)
-	mux.HandleFunc("GET /login", s.handleLogin)
-	mux.HandleFunc("GET /callback", s.handleCallback)
-	mux.HandleFunc("GET /consent", s.handleConsent)
-	mux.HandleFunc("GET /cancel", s.handleCancel)
-	mux.HandleFunc("POST /api/v1/credential/user", s.handleCredentialUser)
-	mux.HandleFunc("POST /api/v1/credential/group/{name}", s.handleCredentialGroup)
-	mux.HandleFunc("POST /api/v1/credential/service", s.handleCredentialService)
-
-	// Public, unauthenticated public-key endpoints (xipher resolver format).
-	// Path: {pubkey_path}{provider}/{type}/{id}/.well-known/xipher
-	// The prefix defaults to /xpk/ and is configurable via config.PubKeyPath.
-	// These carry permissive CORS so any origin's browser may read them; the
-	// OPTIONS route answers CORS preflight for the whole subtree.
-	pk := s.cfg.PubKeyPath
-	mux.HandleFunc("GET "+pk+"{provider}/user/{id}/.well-known/xipher", s.handlePublicKeyUser)
-	mux.HandleFunc("GET "+pk+"{provider}/group/{id}/.well-known/xipher", s.handlePublicKeyGroup)
-	mux.HandleFunc("GET "+pk+"{provider}/service/{id}/.well-known/xipher", s.handlePublicKeyService)
-	mux.HandleFunc("OPTIONS "+pk, s.handlePublicKeyPreflight)
-
 	srv := &http.Server{
 		Addr:    fmt.Sprintf("%s:%d", s.cfg.Server.Host, s.cfg.Server.Port),
-		Handler: securityHeaders(mux),
+		Handler: securityHeaders(s.routes()),
 	}
 
 	errCh := make(chan error, 1)

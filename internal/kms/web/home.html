@@ -147,6 +147,14 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .result.show { display: block; }
 .err { color: var(--error-color); font-size: .85rem; margin-top: .75rem; min-height: 1rem; }
 .err.ok { color: var(--text-muted); }
+.docs-link {
+  margin: 1.1rem 0 0;
+  text-align: center;
+  font-size: .78rem;
+  color: var(--text-faint);
+}
+.docs-link a { color: var(--text-muted); text-decoration: none; }
+.docs-link a:hover { color: var(--brand-2); text-decoration: underline; }
 .overlay {
   position: fixed; inset: 0; z-index: 100;
   display: none; flex-direction: column;
@@ -240,6 +248,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
     <div class="result" id="result"></div>
     <p class="err" id="err"></p>
   </div>
+  <p class="docs-link"><a href="/docs">API &amp; integration docs</a> · <a href="/openapi.json">OpenAPI</a></p>
 </div>
 <div class="overlay" id="overlay">
   <div class="loader" aria-hidden="true">

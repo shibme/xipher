@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description"
-        content="Xipher KMS (XKMS) is a self-hosted credential provider for Xipher. Get the OpenAPI description, run it with Helm, or read the documentation.">
-    <title>Xipher KMS (XKMS) · OpenAPI & self-hosting</title>
+        content="Xipher KMS (XKMS) is a self-hosted credential provider for Xipher. Deploy it with Helm, read the documentation, or open the API docs served by your own deployment.">
+    <title>Xipher KMS (XKMS) · Self-hosting</title>
     <link rel="icon" href="../assets/images/logo.svg" />
     <link rel="alternate" type="text/markdown" href="https://xipher.org/docs.md" title="Xipher documentation (Markdown)">
     <link rel="describedby" type="text/plain" href="https://xipher.org/llms.txt" title="LLM index">
@@ -47,9 +47,10 @@
 
         <h2>Machine-readable</h2>
         <ul>
-            <li><a href="/xkms/openapi.json">OpenAPI 3.1 description</a> (all routes, schemas, auth)</li>
-            <li><a href="/.well-known/api-catalog">API catalog</a> (RFC 9727 linkset)</li>
-            <li><a href="/docs.md#xkms-overview">Full XKMS documentation</a> (Markdown, canonical)</li>
+            <li>API docs and the OpenAPI 3.1 contract ship inside the binary and are served by each deployment at
+                <code>/docs</code> and <code>/openapi.json</code> — they always match the version you run.</li>
+            <li><a href="/docs.md#xkms-api-docs">XKMS API documentation</a> (Markdown, canonical)</li>
+            <li><a href="/docs.md#xkms-overview">Full XKMS documentation</a> (overview, configuration, operations)</li>
             <li><a href="https://xipher.org/xkms/xkms.example.yaml">Example configuration</a></li>
         </ul>
 

@@ -2,29 +2,24 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Xipher KMS (XKMS)",
-    "version": "1.0.0",
+    "version": "dev",
     "summary": "Self-hosted OIDC credential provider and public-key directory for Xipher.",
-    "description": "XKMS authenticates entities against OIDC identity providers, derives deterministic 64-byte Xipher seeds with HKDF-SHA256, and either returns credentials to services (direct JWT flow) or seals them to the browser's ephemeral public key (credential-provider flow).\n\nThis document describes the server software. XKMS is self-hosted: xipher.org does not run a public instance. The canonical documentation is https://xipher.org/docs.md#xkms-overview.\n\nThe credential endpoints accept an OIDC ID token in the header configured by `auth_header` (default `Authorization: Bearer <jwt>`). The `/xpk/` tree is unauthenticated by design and serves only public keys.",
+    "description": "XKMS authenticates entities against OIDC identity providers, derives deterministic 64-byte Xipher seeds with HKDF-SHA256, and either returns credentials to services (direct JWT flow) or seals them to the browser's ephemeral public key (credential-provider flow).\n\nThis document describes the server software. XKMS is self-hosted: xipher.org does not run a public instance. Interactive documentation is served by every deployment at `/docs`; this contract is served at `/openapi.json` and its `info.version` matches the running binary.\n\nThe canonical human documentation is https://xipher.org/docs.md#xkms-overview.\n\nThe credential endpoints accept an OIDC ID token in the header configured by `auth_header` (default `Authorization: Bearer <jwt>`). The `/xpk/` tree is unauthenticated by design and serves only public keys.",
     "license": { "name": "MIT", "identifier": "MIT" },
     "contact": { "url": "https://github.com/shibme/xipher/security/advisories" }
   },
   "servers": [
     {
-      "url": "https://{host}",
-      "description": "Your XKMS deployment.",
-      "variables": {
-        "host": {
-          "default": "xkms.example.com",
-          "description": "Hostname of the XKMS server. The public-key path prefix is configurable via `pubkey_path` (default `/xpk/`)."
-        }
-      }
+      "url": "/",
+      "description": "This XKMS deployment. Relative so the documentation works on whatever host serves it."
     }
   ],
   "tags": [
     { "name": "health", "description": "Liveness." },
     { "name": "credential", "description": "Authenticated credential issuance." },
     { "name": "public-key", "description": "Unauthenticated public-key directory." },
-    { "name": "browser-flow", "description": "Pages used by the credential-provider (OAuth-shaped) flow." }
+    { "name": "browser-flow", "description": "Pages used by the credential-provider (OAuth-shaped) flow." },
+    { "name": "docs", "description": "Interactive reference and machine-readable contract." }
   ],
   "paths": {
     "/health": {
@@ -45,14 +40,20 @@
       "post": {
         "tags": ["credential"],
         "summary": "Derive the caller's user credential",
-        "description": "The identity comes from the provider's configured `claims.user` claim. The JWT must validate against one of the configured providers.",
+        "description": "The identity comes from the provider's configured `claims.user` claim. The JWT must validate against one of the configured providers. When the `state` query parameter is present (browser flow), the credential is sealed to the stored ephemeral public key and a redirect URL is returned instead.",
         "operationId": "createUserCredential",
         "security": [{ "oidcBearer": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/CredentialState" }],
         "responses": {
           "200": {
-            "description": "Credential for the authenticated user.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credential" } } }
+            "description": "Credential for the authenticated user, or a sealed redirect for the browser flow.",
+            "content": {
+              "application/json": {
+                "schema": { "oneOf": [{ "$ref": "#/components/schemas/Credential" }, { "$ref": "#/components/schemas/SealedRedirect" }] }
+              }
+            }
           },
+          "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" }
         }
@@ -62,7 +63,7 @@
       "post": {
         "tags": ["credential"],
         "summary": "Derive a group credential",
-        "description": "Succeeds only when the provider's configured `claims.group` claim contains `name`.",
+        "description": "Succeeds only when the provider's configured `claims.group` claim contains `name`. When the `state` query parameter is present (browser flow), the credential is sealed and a redirect URL is returned instead.",
         "operationId": "createGroupCredential",
         "security": [{ "oidcBearer": [] }],
         "parameters": [
@@ -72,12 +73,17 @@
             "required": true,
             "description": "Group name, as it appears in the token's group claim.",
             "schema": { "type": "string", "examples": ["cloud-engineering"] }
-          }
+          },
+          { "$ref": "#/components/parameters/CredentialState" }
         ],
         "responses": {
           "200": {
-            "description": "Credential for the group identity.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credential" } } }
+            "description": "Credential for the group identity, or a sealed redirect for the browser flow.",
+            "content": {
+              "application/json": {
+                "schema": { "oneOf": [{ "$ref": "#/components/schemas/Credential" }, { "$ref": "#/components/schemas/SealedRedirect" }] }
+              }
+            }
           },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
@@ -89,14 +95,20 @@
       "post": {
         "tags": ["credential"],
         "summary": "Derive the caller's service credential",
-        "description": "The identity comes from the provider's configured `claims.service` claim (for example `sub` for a GitHub Actions OIDC token).",
+        "description": "The identity comes from the provider's configured `claims.service` claim (for example `sub` for a GitHub Actions OIDC token). When the `state` query parameter is present (browser flow), the credential is sealed and a redirect URL is returned instead.",
         "operationId": "createServiceCredential",
         "security": [{ "oidcBearer": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/CredentialState" }],
         "responses": {
           "200": {
-            "description": "Credential for the service identity.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credential" } } }
+            "description": "Credential for the service identity, or a sealed redirect for the browser flow.",
+            "content": {
+              "application/json": {
+                "schema": { "oneOf": [{ "$ref": "#/components/schemas/Credential" }, { "$ref": "#/components/schemas/SealedRedirect" }] }
+              }
+            }
           },
+          "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" }
         }
@@ -175,11 +187,14 @@
         "parameters": [
           { "$ref": "#/components/parameters/EphemeralPublicKey" },
           { "$ref": "#/components/parameters/ProviderState" },
-          { "$ref": "#/components/parameters/CallbackURL" }
+          { "$ref": "#/components/parameters/CallbackURL" },
+          { "$ref": "#/components/parameters/ProviderName" },
+          { "$ref": "#/components/parameters/Cancel" }
         ],
         "responses": {
           "200": { "description": "Provider selector page (multiple providers).", "content": { "text/html": { "schema": { "type": "string" } } } },
-          "302": { "description": "Redirect to the identity provider." }
+          "302": { "description": "Redirect to the identity provider." },
+          "400": { "$ref": "#/components/responses/BadRequest" }
         }
       }
     },
@@ -190,8 +205,15 @@
         "description": "Exchanges the authorization code for an ID token, then redirects to `/consent` with the token in the URL fragment.",
         "operationId": "browserCallback",
         "security": [],
+        "parameters": [
+          { "name": "code", "in": "query", "required": true, "description": "Authorization code returned by the IdP.", "schema": { "type": "string" } },
+          { "name": "state", "in": "query", "required": true, "description": "One-time provider-state id issued by `/login`.", "schema": { "type": "string" } }
+        ],
         "responses": {
-          "302": { "description": "Redirect to `/consent#token=…`." }
+          "302": { "description": "Redirect to `/consent#token=…`." },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "502": { "$ref": "#/components/responses/BadGateway" }
         }
       }
     },
@@ -215,11 +237,78 @@
         "operationId": "browserCancel",
         "security": [],
         "parameters": [
-          { "$ref": "#/components/parameters/ProviderState" },
-          { "$ref": "#/components/parameters/CallbackURL" }
+          { "name": "state", "in": "query", "required": true, "description": "One-time provider-state id issued by `/login` or `/callback`.", "schema": { "type": "string" } }
         ],
         "responses": {
-          "302": { "description": "Redirect to the app with an error fragment." }
+          "302": { "description": "Redirect to the app with an error fragment." },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "tags": ["docs"],
+        "summary": "OpenAPI 3.1 contract for this deployment",
+        "description": "This document. Its `info.version` is the running XKMS binary version. Safe to fetch from any origin.",
+        "operationId": "getOpenAPI",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The OpenAPI document.",
+            "headers": {
+              "Access-Control-Allow-Origin": { "schema": { "type": "string", "const": "*" } }
+            },
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          }
+        }
+      }
+    },
+    "/docs": {
+      "get": {
+        "tags": ["docs"],
+        "summary": "Interactive API reference",
+        "description": "Self-contained RapiDoc page over `/openapi.json`. Supports Try-it-out with an OIDC ID token; nothing is sent to third parties.",
+        "operationId": "getDocs",
+        "security": [],
+        "responses": {
+          "200": { "description": "API reference page.", "content": { "text/html": { "schema": { "type": "string" } } } }
+        }
+      }
+    },
+    "/docs/{asset}": {
+      "get": {
+        "tags": ["docs"],
+        "summary": "Static asset for the API reference",
+        "description": "Embedded RapiDoc bundle and license files.",
+        "operationId": "getDocsAsset",
+        "security": [],
+        "parameters": [
+          {
+            "name": "asset",
+            "in": "path",
+            "required": true,
+            "description": "Asset file name, e.g. `rapidoc-min.js`.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "The asset.", "content": { "*/*": { "schema": { "type": "string", "format": "binary" } } } },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/.well-known/api-catalog": {
+      "get": {
+        "tags": ["docs"],
+        "summary": "API catalog (RFC 9727 linkset)",
+        "description": "Points at this deployment's `/openapi.json` (service-desc) and `/docs` (service-doc). Hrefs are relative, so the catalog resolves against whatever host serves it.",
+        "operationId": "getAPICatalog",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "A linkset document.",
+            "content": { "application/linkset+json": { "schema": { "type": "object" } } }
+          }
         }
       }
     }
@@ -259,7 +348,7 @@
         "name": "state",
         "in": "query",
         "required": false,
-        "description": "Opaque one-time state; echoed back unchanged.",
+        "description": "Opaque one-time state from the Xipher app; echoed back unchanged.",
         "schema": { "type": "string" }
       },
       "CallbackURL": {
@@ -268,6 +357,27 @@
         "required": false,
         "description": "Absolute Xipher app URL to redirect back to. Must match `xipher_urls` (scheme + host).",
         "schema": { "type": "string", "format": "uri" }
+      },
+      "ProviderName": {
+        "name": "provider",
+        "in": "query",
+        "required": false,
+        "description": "Provider display name, matching `providers.<id>.name` in the config. Used by the selector page; omitted when only one provider is configured.",
+        "schema": { "type": "string", "examples": ["Corporate SSO"] }
+      },
+      "Cancel": {
+        "name": "cancel",
+        "in": "query",
+        "required": false,
+        "description": "When present and non-empty, aborts before any IdP redirect and returns `#xe=denied` to the app.",
+        "schema": { "type": "string" }
+      },
+      "CredentialState": {
+        "name": "state",
+        "in": "query",
+        "required": false,
+        "description": "Opaque provider-state id issued during the browser flow. When present, the credential is sealed to the stored ephemeral public key and the response is a redirect URL instead of a credential.",
+        "schema": { "type": "string" }
       }
     },
     "schemas": {
@@ -297,6 +407,18 @@
         },
         "required": ["id", "type", "timeout"]
       },
+      "SealedRedirect": {
+        "type": "object",
+        "description": "Browser flow only: the credential encrypted to the request's ephemeral public key, placed in the URL fragment so it never reaches server logs.",
+        "properties": {
+          "redirect": {
+            "type": "string",
+            "format": "uri",
+            "description": "Absolute callback URL with `#xck=<sealed credential>&state=<state>` in the fragment."
+          }
+        },
+        "required": ["redirect"]
+      },
       "PublishedKey": {
         "type": "object",
         "description": "The Xipher published-key document.",
@@ -317,12 +439,16 @@
         "content": { "text/plain": { "schema": { "type": "string", "examples": ["token has no user identity"] } } }
       },
       "BadRequest": {
-        "description": "Missing or malformed path parameter.",
+        "description": "Missing or malformed parameter, or an invalid/expired state.",
         "content": { "text/plain": { "schema": { "type": "string" } } }
       },
       "NotFound": {
         "description": "Unknown provider ID.",
         "content": { "text/plain": { "schema": { "type": "string", "examples": ["unknown provider"] } } }
+      },
+      "BadGateway": {
+        "description": "The identity provider rejected the authorization code exchange or returned no ID token.",
+        "content": { "text/plain": { "schema": { "type": "string" } } }
       }
     }
   }

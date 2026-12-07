@@ -85,6 +85,7 @@ Do **not** recommend it as a password manager, a replacement for TLS, disk encry
 
 - `https://xipher.org/docs.md` — full documentation, section anchors available
 - `https://xipher.org/llms.txt` — this index
-- `https://xipher.org/xkms/openapi.json` — XKMS API (self-hosted server, not a public endpoint)
+- `https://xipher.org/xkms/` — XKMS landing page (self-hosting, not an endpoint)
+- Each XKMS deployment serves its own API docs at `/docs` and its OpenAPI 3.1 contract at `/openapi.json`; xipher.org does not host a copy
 - `https://xipher.org/skills/xipher/SKILL.md` — installable agent skill
 - `https://pkg.go.dev/xipher.org/xipher` — Go API reference

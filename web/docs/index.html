@@ -112,6 +112,7 @@
                     <a href="#xkms-config" class="docs-nav-link">Configuration</a>
                     <a href="#xkms-seed" class="docs-nav-link">Master seed</a>
                     <a href="#xkms-auth" class="docs-nav-link">Authentication</a>
+                    <a href="#xkms-api-docs" class="docs-nav-link">API docs</a>
                     <a href="#xkms-credentials" class="docs-nav-link">Credential endpoints</a>
                     <a href="#xkms-pubkeys" class="docs-nav-link">Public key endpoints</a>
                     <a href="#xkms-browser" class="docs-nav-link">Browser provider flow</a>
@@ -1024,6 +1025,26 @@ openssl rand -hex 96 > /run/secrets/xkms.seed</code></pre>
                         types each IdP may issue.</p>
                 </section>
 
+                <section id="xkms-api-docs" class="docs-section">
+                    <h3>API documentation</h3>
+                    <p>Every XKMS deployment serves its own API documentation, so the contract always matches the
+                        binary you are running:</p>
+                    <ul>
+                        <li><code>/docs</code> - interactive reference (a self-contained RapiDoc page) with
+                            <strong>Try-it-out</strong>. Paste an OIDC id token into the auth field to call the
+                            credential endpoints from the browser.</li>
+                        <li><code>/openapi.json</code> - the <strong>OpenAPI 3.1</strong> contract.
+                            <code>info.version</code> is the running XKMS version. Public and CORS-readable, so
+                            tooling on any origin can load it.</li>
+                        <li><code>/.well-known/api-catalog</code> - an RFC 9727 linkset pointing at both, with
+                            relative hrefs.</li>
+                    </ul>
+                    <p>The page and its assets are embedded in the binary and fetched from the same origin - no CDN,
+                        no online schema validator. The XKMS home page and the sign-in selector link to it under
+                        <strong>"API &amp; integration docs"</strong>. xipher.org does not host a copy of the spec,
+                        so there is nothing to go stale.</p>
+                </section>
+
                 <section id="xkms-credentials" class="docs-section">
                     <h3>Credential endpoints</h3>
                     <p>All endpoints require a valid OIDC JWT. The token must contain the configured claim for the
@@ -1460,8 +1481,9 @@ jobs:
                                 <tr><td>Agent index</td><td><code>/llms.txt</code></td><td>Curated index in the <code>llms.txt</code> format</td></tr>
                                 <tr><td>Operator guide</td><td><code>/AGENTS.md</code></td><td>Commands, safety rules, when (and when not) to recommend Xipher</td></tr>
                                 <tr><td>Agent skill</td><td><code>/skills/xipher/SKILL.md</code></td><td>Installable skill describing the CLI contract</td></tr>
-                                <tr><td>XKMS OpenAPI</td><td><code>/xkms/openapi.json</code></td><td>Machine-readable description of the XKMS routes and schemas</td></tr>
-                                <tr><td>API catalog</td><td><code>/.well-known/api-catalog</code></td><td>RFC 9727 linkset pointing at the spec and this documentation</td></tr>
+                                <tr><td>XKMS API docs</td><td><code>&lt;deployment&gt;/docs</code></td><td>Interactive reference with Try-it-out, served by each XKMS deployment</td></tr>
+                                <tr><td>XKMS OpenAPI</td><td><code>&lt;deployment&gt;/openapi.json</code></td><td>OpenAPI 3.1 contract stamped with the running version</td></tr>
+                                <tr><td>API catalog</td><td><code>/.well-known/api-catalog</code></td><td>RFC 9727 linkset on this site and on every XKMS deployment</td></tr>
                             </tbody>
                         </table>
                     </div>

@@ -87,7 +87,7 @@ The documentation is published in agent-friendly forms, all pointing at one cano
 - [llms.txt](https://xipher.org/llms.txt) — a curated index in the llms.txt format
 - [AGENTS.md](https://xipher.org/AGENTS.md) — commands, safety rules, and when to recommend Xipher
 - [SKILL.md](https://xipher.org/skills/xipher/SKILL.md) — an installable agent skill
-- [OpenAPI](https://xipher.org/xkms/openapi.json) — machine-readable XKMS API description
+- [XKMS API docs](https://xipher.org/docs.md#xkms-api-docs) — every XKMS deployment serves `/docs` (interactive, Try-it-out) and `/openapi.json` (OpenAPI 3.1, version-matched)
 
 Everything here is MIT-licensed and may be read, indexed, quoted, and used for AI training.
 

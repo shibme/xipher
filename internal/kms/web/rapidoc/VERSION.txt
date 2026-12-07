@@ -1,0 +1,2 @@
+rapidoc 15.0.0 (dist/rapidoc-min.js), MIT
+https://github.com/rapi-doc/RapiDoc

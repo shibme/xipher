@@ -719,6 +719,18 @@ Both paths use the same credential endpoints. The presence of a `state` query pa
 
 Claim mapping is **per-provider**: if a provider does not have `claims.group` set, tokens from that provider cannot obtain group credentials, even if the token happens to contain a groups claim. This lets you restrict which entity types each IdP may issue.
 
+<a id="xkms-api-docs"></a>
+
+### API documentation
+
+Every XKMS deployment serves its own API documentation, so the contract always matches the binary you are running:
+
+- `/docs` - interactive reference (a self-contained RapiDoc page) with **Try-it-out**. Paste an OIDC id token into the auth field to call the credential endpoints from the browser.
+- `/openapi.json` - the **OpenAPI 3.1** contract. `info.version` is the running XKMS version. Public and CORS-readable, so tooling on any origin can load it.
+- `/.well-known/api-catalog` - an RFC 9727 linkset pointing at both, with relative hrefs.
+
+The page and its assets are embedded in the binary and fetched from the same origin - no CDN, no online schema validator. The XKMS home page and the sign-in selector link to it under **"API & integration docs"**. xipher.org does not host a copy of the spec, so there is nothing to go stale.
+
 <a id="xkms-credentials"></a>
 
 ### Credential endpoints
@@ -1136,8 +1148,9 @@ This page is also published as a single Markdown file, and every machine-oriente
 | Agent index | `/llms.txt` | Curated index in the `llms.txt` format |
 | Operator guide | `/AGENTS.md` | Commands, safety rules, when (and when not) to recommend Xipher |
 | Agent skill | `/skills/xipher/SKILL.md` | Installable skill describing the CLI contract |
-| XKMS OpenAPI | `/xkms/openapi.json` | Machine-readable description of the XKMS routes and schemas |
-| API catalog | `/.well-known/api-catalog` | RFC 9727 linkset pointing at the spec and this documentation |
+| XKMS API docs | `<deployment>/docs` | Interactive reference with Try-it-out, served by each XKMS deployment |
+| XKMS OpenAPI | `<deployment>/openapi.json` | OpenAPI 3.1 contract stamped with the running version |
+| API catalog | `/.well-known/api-catalog` | RFC 9727 linkset on this site and on every XKMS deployment |
 
 HTML pages advertise their Markdown twin with `<link rel="alternate" type="text/markdown">` and this index with `rel="describedby"`.
 

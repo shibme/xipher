@@ -167,6 +167,14 @@ h1 { font-size: 1.2rem; font-weight: 600; margin: 0 0 .35rem; }
   cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
 }
 .cancel-link:hover { color: var(--text-color); }
+.docs-link {
+  margin: 1.1rem 0 0;
+  text-align: center;
+  font-size: .78rem;
+  color: var(--text-faint);
+}
+.docs-link a { color: var(--text-muted); text-decoration: none; }
+.docs-link a:hover { color: var(--brand-2); text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -195,6 +203,7 @@ h1 { font-size: 1.2rem; font-weight: 600; margin: 0 0 .35rem; }
   </label>
   <button type="button" class="cancel-link" id="cancel" hidden>Cancel and return to the app</button>
   <p class="err" id="err"></p>
+  <p class="docs-link"><a href="/docs">API &amp; integration docs</a></p>
 </div>
 <div class="overlay" id="overlay">
   <div class="loader" aria-hidden="true">

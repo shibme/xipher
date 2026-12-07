@@ -56,7 +56,3 @@
 /.well-known/agent-skills/index.json
   Content-Type: application/json
   Access-Control-Allow-Origin: *
-
-/xkms/openapi.json
-  Content-Type: application/json
-  Access-Control-Allow-Origin: *

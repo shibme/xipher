@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xipher KMS · API</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="service-desc" type="application/openapi+json" href="/openapi.json" title="XKMS OpenAPI contract">
+<style>
+:root {
+  --brand-2: #0044ff;
+  --bg-color: #eef2f7;
+  --surface-color: #ffffff;
+  --text-color: #1c2430;
+  --text-muted: #5a6677;
+  --border-color: #d7dee8;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --brand-2: #4d8dff;
+    --bg-color: #0b0e14;
+    --surface-color: #151a23;
+    --text-color: #e7ecf3;
+    --text-muted: #a3afc0;
+    --border-color: #2a323f;
+    color-scheme: dark;
+  }
+}
+html, body { height: 100%; }
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-color);
+  color: var(--text-color);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+header {
+  flex: 0 0 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  padding: 0 1rem;
+  background: var(--surface-color);
+  border-bottom: 1px solid var(--border-color);
+}
+header .logo { width: 22px; height: 22px; display: block; }
+header .name { font-weight: 700; font-size: .95rem; letter-spacing: .01em; }
+header .spacer { flex: 1 1 auto; }
+header a {
+  color: var(--text-muted);
+  font-size: .8rem;
+  text-decoration: none;
+  padding: .3rem .5rem;
+  border-radius: 6px;
+}
+header a:hover { color: var(--text-color); background: var(--bg-color); }
+rapi-doc {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 46px);
+  height: calc(100dvh - 46px);
+}
+</style>
+<script defer src="/docs/docs.js"></script>
+<script type="module" src="/docs/rapidoc-min.js"></script>
+</head>
+<body>
+<header>
+  <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" aria-hidden="true">
+    <defs>
+      <linearGradient id="xipher-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="25%" stop-color="#00ddff"/>
+        <stop offset="75%" stop-color="#0044ff"/>
+      </linearGradient>
+      <mask id="xipher-keyhole">
+        <rect width="20" height="20" fill="white"/>
+        <circle cx="10" cy="10" r="2" fill="black"/>
+      </mask>
+    </defs>
+    <polygon points="2,2 7,2 10,7 13,2 18,2 14,10 18,18 12,18 10,8 8,18 2,18 6,10" fill="url(#xipher-gradient)" mask="url(#xipher-keyhole)"/>
+  </svg>
+  <span class="name">Xipher KMS · API</span>
+  <span class="spacer"></span>
+  <a href="/openapi.json">OpenAPI JSON</a>
+  <a href="/">XKMS home</a>
+</header>
+<noscript>
+  <p style="padding:1rem;color:var(--text-muted)">This page needs JavaScript. The raw contract is at
+    <a href="/openapi.json">/openapi.json</a>.</p>
+</noscript>
+<rapi-doc
+  id="api"
+  spec-url="/openapi.json"
+  theme="light"
+  render-style="read"
+  schema-style="table"
+  show-header="false"
+  show-info="true"
+  allow-try="true"
+  allow-search="true"
+  persist-auth="false"
+  primary-color="#0044ff"
+  regular-font="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
+  mono-font="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace"
+></rapi-doc>
+</body>
+</html>
