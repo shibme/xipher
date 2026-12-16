@@ -2,3 +2,24 @@
 dist/*
 .ignore/*
 web/wasm/*
+
+# Local agent/tooling state
+.claude/settings.local.json
+.claude/worktrees/
+
+# OS/editor noise
+.DS_Store
+
+# Node dependencies (action has its own .gitignore too)
+node_modules/
+
+# Rust build output
+rust/target/
+
+# Generated release/packaging output
+/release-assets/
+/completions/
+/xipher*.zip
+/xipher_checksums.txt
+/*.tgz
+*.log

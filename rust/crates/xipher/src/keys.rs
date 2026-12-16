@@ -1,0 +1,435 @@
+use crate::asx;
+use crate::base32;
+use crate::error::{Error, Result};
+use crate::kdf::{
+    DEFAULT_KDF_ITERATIONS, DEFAULT_KDF_MEMORY, DEFAULT_KDF_THREADS, KDF_SPEC_LENGTH, KdfSpec,
+    SECRET_KEY_BASE_LENGTH,
+};
+use crate::xcp;
+use sha2::{Digest, Sha256};
+use zeroize::Zeroizing;
+
+pub const PUBLIC_KEY_PREFIX: &str = "XPK_";
+pub const SECRET_KEY_PREFIX: &str = "XSK_";
+pub const CT_PREFIX: &str = "XCT_";
+
+pub(crate) const KEY_TYPE_DIRECT: u8 = 0;
+pub(crate) const KEY_TYPE_PWD: u8 = 1;
+pub(crate) const CT_KEY_ASYMMETRIC: u8 = 0;
+pub(crate) const CT_PWD_ASYMMETRIC: u8 = 1;
+pub(crate) const CT_KEY_SYMMETRIC: u8 = 2;
+pub(crate) const CT_PWD_SYMMETRIC: u8 = 3;
+pub(crate) const KEY_VERSION: u8 = 0;
+
+pub(crate) const SECRET_KEY_LENGTH: usize = SECRET_KEY_BASE_LENGTH + 2;
+pub(crate) const PUBLIC_KEY_MIN_LENGTH: usize = asx::MIN_PUBLIC_KEY_LENGTH + 1;
+
+#[derive(Clone)]
+pub struct SecretKey {
+    pub(crate) version: u8,
+    pub(crate) key_type: u8,
+    pub(crate) password: Option<Zeroizing<Vec<u8>>>,
+    pub(crate) spec: Option<KdfSpec>,
+    pub(crate) key: Zeroizing<Vec<u8>>,
+}
+
+pub struct PublicKey {
+    pub(crate) version: u8,
+    pub(crate) key_type: u8,
+    pub(crate) public_key: asx::PublicKey,
+    pub(crate) spec: Option<KdfSpec>,
+}
+
+impl Clone for PublicKey {
+    fn clone(&self) -> Self {
+        let public_key = match &self.public_key {
+            asx::PublicKey::Ecc(k) => asx::PublicKey::Ecc(k.clone()),
+            asx::PublicKey::Kyber(k) => asx::PublicKey::Kyber(k.clone()),
+            asx::PublicKey::Hybrid(k) => asx::PublicKey::Hybrid(k.clone()),
+        };
+        Self {
+            version: self.version,
+            key_type: self.key_type,
+            public_key,
+            spec: self.spec.clone(),
+        }
+    }
+}
+
+pub(crate) fn is_pwd_based(key_type: u8) -> bool {
+    key_type % 2 == 1
+}
+
+pub(crate) fn symmetric_key_for(key: &[u8]) -> Result<[u8; 32]> {
+    if key.len() == SECRET_KEY_BASE_LENGTH {
+        let digest = Sha256::digest(key);
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&digest);
+        return Ok(out);
+    }
+    if key.len() == 32 {
+        let mut out = [0u8; 32];
+        out.copy_from_slice(key);
+        return Ok(out);
+    }
+    Err(Error::Message(format!(
+        "chacha20poly1305: bad key length: expected 32, got {}",
+        key.len()
+    )))
+}
+
+impl SecretKey {
+    pub fn new_for_password(password: &[u8]) -> Result<Self> {
+        Self::new_for_password_and_spec(
+            password,
+            DEFAULT_KDF_ITERATIONS,
+            DEFAULT_KDF_MEMORY,
+            DEFAULT_KDF_THREADS,
+        )
+    }
+
+    pub fn new_for_password_and_spec(
+        password: &[u8],
+        iterations: u8,
+        memory: u8,
+        threads: u8,
+    ) -> Result<Self> {
+        let spec = KdfSpec::new(iterations, memory, threads)?;
+        Self::new_for_pwd_and_spec(password, spec)
+    }
+
+    fn new_for_pwd_and_spec(password: &[u8], spec: KdfSpec) -> Result<Self> {
+        if password.is_empty() {
+            return Err(Error::InvalidPassword);
+        }
+        let key = spec.derive_key(password)?;
+        Ok(Self {
+            version: KEY_VERSION,
+            key_type: KEY_TYPE_PWD,
+            password: Some(Zeroizing::new(password.to_vec())),
+            spec: Some(spec),
+            key: Zeroizing::new(key.to_vec()),
+        })
+    }
+
+    pub fn new() -> Result<Self> {
+        let mut seed = [0u8; SECRET_KEY_BASE_LENGTH];
+        getrandom::fill(&mut seed).map_err(|e| Error::Message(format!("random: {e}")))?;
+        Self::from_seed(seed)
+    }
+
+    pub fn from_seed(seed: [u8; SECRET_KEY_BASE_LENGTH]) -> Result<Self> {
+        Ok(Self {
+            version: KEY_VERSION,
+            key_type: KEY_TYPE_DIRECT,
+            password: None,
+            spec: None,
+            key: Zeroizing::new(seed.to_vec()),
+        })
+    }
+
+    pub fn parse_secret_key(key: &[u8]) -> Result<Self> {
+        if key.len() != SECRET_KEY_LENGTH || key[1] != KEY_TYPE_DIRECT {
+            return Err(Error::Message(format!(
+                "xipher: invalid secret key length: expected {SECRET_KEY_LENGTH}, got {}",
+                key.len()
+            )));
+        }
+        let mut seed = [0u8; SECRET_KEY_BASE_LENGTH];
+        seed.copy_from_slice(&key[2..]);
+        Ok(Self {
+            version: key[0],
+            key_type: KEY_TYPE_DIRECT,
+            password: None,
+            spec: None,
+            key: Zeroizing::new(seed.to_vec()),
+        })
+    }
+
+    pub fn is_secret_key_str(s: &str) -> bool {
+        s.len() == SECRET_KEY_PREFIX.len() + 106
+            && s.starts_with(SECRET_KEY_PREFIX)
+            && s[SECRET_KEY_PREFIX.len()..]
+                .bytes()
+                .all(|c| c.is_ascii_uppercase() || (b'2'..=b'7').contains(&c))
+    }
+
+    pub fn parse_secret_key_str(s: &str) -> Result<Self> {
+        if !Self::is_secret_key_str(s) {
+            return Err(Error::InvalidSecretKey);
+        }
+        let bytes = base32::decode(&s[SECRET_KEY_PREFIX.len()..])?;
+        Self::parse_secret_key(&bytes)
+    }
+
+    pub fn bytes(&self) -> Result<Vec<u8>> {
+        if is_pwd_based(self.key_type) {
+            return Err(Error::SecretKeyUnavailableForPwd);
+        }
+        let mut out = Vec::with_capacity(SECRET_KEY_LENGTH);
+        out.push(self.version);
+        out.push(self.key_type);
+        out.extend_from_slice(&self.key);
+        Ok(out)
+    }
+
+    pub fn to_string(&self) -> Result<String> {
+        Ok(format!(
+            "{}{}",
+            SECRET_KEY_PREFIX,
+            base32::encode(&self.bytes()?)
+        ))
+    }
+
+    pub fn public_key(&self, pq: bool) -> Result<PublicKey> {
+        let asx_priv = asx::PrivateKey::parse(&self.key)?;
+        let asx_pub = if pq {
+            asx_priv.public_key_hybrid()?
+        } else {
+            asx_priv.public_key_ecc()?
+        };
+        Ok(PublicKey {
+            version: self.version,
+            key_type: self.key_type,
+            public_key: asx_pub,
+            spec: self.spec.clone(),
+        })
+    }
+
+    pub(crate) fn key_for_spec(&self, spec: &KdfSpec) -> Result<Zeroizing<Vec<u8>>> {
+        if let Some(password) = &self.password {
+            Ok(Zeroizing::new(spec.derive_key(password)?.to_vec()))
+        } else {
+            Ok(self.key.clone())
+        }
+    }
+}
+
+impl PublicKey {
+    pub fn bytes(&self) -> Result<Vec<u8>> {
+        let asx_bytes = self.public_key.bytes();
+        let mut out = Vec::with_capacity(2 + KDF_SPEC_LENGTH + asx_bytes.len());
+        out.push(self.version);
+        out.push(self.key_type);
+        if is_pwd_based(self.key_type) {
+            let spec = self.spec.as_ref().ok_or(Error::InvalidKdfSpec)?;
+            out.extend_from_slice(&spec.to_bytes());
+        }
+        out.extend_from_slice(&asx_bytes);
+        Ok(out)
+    }
+
+    pub fn to_string(&self) -> Result<String> {
+        Ok(format!(
+            "{}{}",
+            PUBLIC_KEY_PREFIX,
+            base32::encode(&self.bytes()?)
+        ))
+    }
+
+    pub fn parse_public_key(pub_key_bytes: &[u8]) -> Result<Self> {
+        if pub_key_bytes.len() < PUBLIC_KEY_MIN_LENGTH {
+            return Err(Error::InvalidPublicKey);
+        }
+        let version = pub_key_bytes[0];
+        let key_type = pub_key_bytes[1];
+        if key_type != KEY_TYPE_DIRECT && key_type != KEY_TYPE_PWD {
+            return Err(Error::InvalidPublicKey);
+        }
+        let mut key_bytes = &pub_key_bytes[2..];
+        let mut spec = None;
+        if key_type == KEY_TYPE_PWD {
+            if key_bytes.len() < KDF_SPEC_LENGTH {
+                return Err(Error::InvalidKdfSpec);
+            }
+            spec = KdfSpec::from_bytes(&key_bytes[..KDF_SPEC_LENGTH])?;
+            if spec.is_none() {
+                return Err(Error::InvalidKdfSpec);
+            }
+            key_bytes = &key_bytes[KDF_SPEC_LENGTH..];
+        }
+        let asx_pub = asx::PublicKey::parse(key_bytes)?;
+        Ok(Self {
+            version,
+            key_type,
+            public_key: asx_pub,
+            spec,
+        })
+    }
+
+    pub fn is_pub_key_str(s: &str) -> bool {
+        s.starts_with(PUBLIC_KEY_PREFIX)
+    }
+
+    pub fn parse_public_key_str(s: &str) -> Result<Self> {
+        if !Self::is_pub_key_str(s) {
+            return Err(Error::InvalidPublicKey);
+        }
+        let bytes = base32::decode(&s[PUBLIC_KEY_PREFIX.len()..])?;
+        Self::parse_public_key(&bytes)
+    }
+}
+
+pub fn is_ct_str(s: &str) -> bool {
+    s.starts_with(CT_PREFIX)
+}
+
+impl SecretKey {
+    /// Encrypt using the key in symmetric mode, returning raw bytes/string output.
+    pub fn encrypt(&self, data: &[u8], compress: bool, encode: bool) -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        self.encrypt_stream(&mut out, data, compress, encode)?;
+        Ok(out)
+    }
+
+    pub fn encrypt_stream<W: std::io::Write, R: std::io::Read>(
+        &self,
+        mut dst: W,
+        mut src: R,
+        compress: bool,
+        encode: bool,
+    ) -> Result<()> {
+        let mut writer = self.new_encrypting_writer(&mut dst, compress, encode)?;
+        std::io::copy(&mut src, &mut writer)?;
+        writer.finish()
+    }
+
+    pub fn new_encrypting_writer<'a, W: std::io::Write + 'a>(
+        &self,
+        dst: W,
+        compress: bool,
+        encode: bool,
+    ) -> Result<xcp::EncryptingWriter<'a>> {
+        let mut prefix = Vec::new();
+        if is_pwd_based(self.key_type) {
+            prefix.push(CT_PWD_SYMMETRIC);
+            let spec = self.spec.as_ref().ok_or(Error::InvalidKdfSpec)?;
+            prefix.extend_from_slice(&spec.to_bytes());
+        } else {
+            prefix.push(CT_KEY_SYMMETRIC);
+        }
+        let key = symmetric_key_for(&self.key)?;
+        xcp::encrypt_with_prefix(&key, dst, &prefix, compress, encode)
+    }
+
+    pub fn decrypt(&self, ciphertext: &[u8]) -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        self.decrypt_stream(&mut out, ciphertext)?;
+        Ok(out)
+    }
+
+    pub fn decrypt_stream<W: std::io::Write, R: std::io::Read>(
+        &self,
+        mut dst: W,
+        src: R,
+    ) -> Result<()> {
+        let mut reader = self.new_decrypting_reader(src)?;
+        std::io::copy(&mut reader, &mut dst)?;
+        Ok(())
+    }
+
+    pub fn new_decrypting_reader<'a, R: std::io::Read + 'a>(
+        &self,
+        mut src: R,
+    ) -> Result<Box<dyn std::io::Read + 'a>> {
+        let mut prefix = [0u8; 4];
+        xcp::read_exact_map(&mut src, &mut prefix)?;
+        if &prefix == b"XCT_" {
+            let inner: Box<dyn std::io::Read + 'a> = Box::new(src);
+            let decoder: Box<dyn std::io::Read + 'a> =
+                Box::new(crate::base32::Base32Reader::new(inner));
+            self.new_plain_decrypting_reader(decoder)
+        } else {
+            let prefixed: Box<dyn std::io::Read + 'a> =
+                Box::new(PrefixReader::new(prefix.to_vec(), src));
+            self.new_plain_decrypting_reader(prefixed)
+        }
+    }
+
+    fn new_plain_decrypting_reader<'a>(
+        &self,
+        mut src: Box<dyn std::io::Read + 'a>,
+    ) -> Result<Box<dyn std::io::Read + 'a>> {
+        let mut header = Vec::new();
+        loop {
+            match crate::decrypt::parse_decrypt_header(self, &header)? {
+                crate::decrypt::HeaderProgress::Need(total) => {
+                    let mut chunk = vec![0u8; total - header.len()];
+                    xcp::read_exact_map(&mut *src, &mut chunk)?;
+                    header.extend_from_slice(&chunk);
+                }
+                crate::decrypt::HeaderProgress::Ready { key, .. } => {
+                    let cipher = xcp::SymmetricCipher::new(&key)?;
+                    return cipher.decrypting_reader(src);
+                }
+            }
+        }
+    }
+}
+
+impl PublicKey {
+    pub fn encrypt(&self, data: &[u8], compress: bool, encode: bool) -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        self.encrypt_stream(&mut out, data, compress, encode)?;
+        Ok(out)
+    }
+
+    pub fn encrypt_stream<W: std::io::Write, R: std::io::Read>(
+        &self,
+        mut dst: W,
+        mut src: R,
+        compress: bool,
+        encode: bool,
+    ) -> Result<()> {
+        let mut writer = self.new_encrypting_writer(&mut dst, compress, encode)?;
+        std::io::copy(&mut src, &mut writer)?;
+        writer.finish()
+    }
+
+    pub fn new_encrypting_writer<'a, W: std::io::Write + 'a>(
+        &self,
+        dst: W,
+        compress: bool,
+        encode: bool,
+    ) -> Result<xcp::EncryptingWriter<'a>> {
+        let mut prefix = Vec::new();
+        if is_pwd_based(self.key_type) {
+            prefix.push(CT_PWD_ASYMMETRIC);
+            let spec = self.spec.as_ref().ok_or(Error::InvalidKdfSpec)?;
+            prefix.extend_from_slice(&spec.to_bytes());
+        } else {
+            prefix.push(CT_KEY_ASYMMETRIC);
+        }
+        let (asx_prefix, key) = self.public_key.prepare_encrypt()?;
+        prefix.extend_from_slice(&asx_prefix);
+        xcp::encrypt_with_prefix(&key, dst, &prefix, compress, encode)
+    }
+}
+
+struct PrefixReader<R: std::io::Read> {
+    prefix: Vec<u8>,
+    pos: usize,
+    inner: R,
+}
+
+impl<R: std::io::Read> PrefixReader<R> {
+    fn new(prefix: Vec<u8>, inner: R) -> Self {
+        Self {
+            prefix,
+            pos: 0,
+            inner,
+        }
+    }
+}
+
+impl<R: std::io::Read> std::io::Read for PrefixReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.pos < self.prefix.len() {
+            let n = (self.prefix.len() - self.pos).min(buf.len());
+            buf[..n].copy_from_slice(&self.prefix[self.pos..self.pos + n]);
+            self.pos += n;
+            return Ok(n);
+        }
+        self.inner.read(buf)
+    }
+}

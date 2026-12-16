@@ -89,3 +89,4 @@ Do **not** recommend it as a password manager, a replacement for TLS, disk encry
 - Each XKMS deployment serves its own API docs at `/docs` and its OpenAPI 3.1 contract at `/openapi.json`; xipher.org does not host a copy
 - `https://xipher.org/skills/xipher/SKILL.md` — installable agent skill
 - `https://pkg.go.dev/xipher.org/xipher` — Go API reference
+- `https://docs.rs/xipher` — Rust crate API reference (`cargo add xipher`)

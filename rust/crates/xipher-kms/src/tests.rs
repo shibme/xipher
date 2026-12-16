@@ -1,0 +1,433 @@
+use super::*;
+use crate::config::OIDCProviderConfig;
+use crate::credential::{ENTITY_USER, derive_seed, secret_key_from_seed};
+use crate::oidc::Authenticator;
+use crate::seed::load_seed;
+use crate::server::Server;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use std::sync::Arc;
+use tower::ServiceExt;
+
+fn test_cfg() -> Config {
+    Config {
+        pubkey_path: "/xpk/".into(),
+        allowed_callback_urls: vec!["https://xipher.org".into()],
+        auth_header: crate::config::AuthHeader {
+            r#type: "bearer".into(),
+            name: "Authorization".into(),
+        },
+        credential: crate::config::CredentialConfig {
+            seed: false,
+            key: true,
+            timeout: 0,
+        },
+        login: crate::config::LoginConfig {
+            redirect_delay: 3,
+            remember: true,
+        },
+        post_quantum: true,
+        ..Default::default()
+    }
+}
+
+fn test_provider() -> OIDCProviderConfig {
+    OIDCProviderConfig {
+        id: "test-provider".into(),
+        name: "Test Provider".into(),
+        issuer_url: "https://sso.example.com".into(),
+        redirect_uri: "https://xkms.example.com/callback".into(),
+        client_id: "xkms".into(),
+        claims: crate::config::ClaimsConfig {
+            user: "email".into(),
+            group: "groups".into(),
+            service: "sub".into(),
+        },
+        ..Default::default()
+    }
+}
+
+fn test_server(cfg: Config, master: Vec<u8>) -> Arc<Server> {
+    let auth = Authenticator::test_auth(test_provider());
+    Arc::new(Server::test_server(cfg, vec![auth], master))
+}
+
+#[tokio::test]
+async fn derive_seed_deterministic() {
+    let master: Vec<u8> = (0u8..64).collect();
+    let a = derive_seed(&master, "test-provider", ENTITY_USER, "alice@example.com").unwrap();
+    assert_eq!(a.len(), 64);
+    let b = derive_seed(&master, "test-provider", ENTITY_USER, "alice@example.com").unwrap();
+    assert_eq!(a, b);
+    let c = derive_seed(&master, "test-provider", "service", "alice@example.com").unwrap();
+    assert_ne!(a, c);
+    let d = derive_seed(&master, "test-provider", ENTITY_USER, "bob@example.com").unwrap();
+    assert_ne!(a, d);
+    let e = derive_seed(&master, "other-provider", ENTITY_USER, "alice@example.com").unwrap();
+    assert_ne!(a, e);
+    let sk = secret_key_from_seed(&a).unwrap();
+    assert!(sk.to_string().is_ok());
+}
+
+#[test]
+fn load_seed_behaviour() {
+    let dir = std::env::temp_dir().join(format!("xkms-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let short = dir.join("short");
+    std::fs::write(&short, b"tooshort").unwrap();
+    assert!(load_seed(short.to_str().unwrap()).is_err());
+    let low = dir.join("low");
+    std::fs::write(&low, vec![b'A'; 80]).unwrap();
+    assert!(load_seed(low.to_str().unwrap()).is_err());
+    let good = dir.join("good");
+    let raw: Vec<u8> = (0u8..128).map(|i| i.wrapping_mul(73)).collect();
+    std::fs::write(&good, &raw).unwrap();
+    let seed = load_seed(good.to_str().unwrap()).unwrap();
+    assert_eq!(seed, raw);
+    assert!(!good.exists());
+    let hexp = dir.join("hex");
+    let raw2: Vec<u8> = (0u8..64)
+        .map(|i| i.wrapping_mul(37).wrapping_add(11))
+        .collect();
+    std::fs::write(&hexp, hex::encode(&raw2)).unwrap();
+    let seed2 = load_seed(hexp.to_str().unwrap()).unwrap();
+    assert_eq!(seed2, raw2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn public_key_and_cors() {
+    let master: Vec<u8> = (0u8..64).collect();
+    for pq in [false, true] {
+        let mut cfg = test_cfg();
+        cfg.post_quantum = pq;
+        let s = test_server(cfg, master.clone());
+        let app = s.router();
+        let req = Request::builder()
+            .uri("/xpk/test-provider/group/cloud-engineering/.well-known/xipher")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let res = app.oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(
+            res.headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .unwrap(),
+            "*"
+        );
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["name"], "Group - cloud-engineering");
+        assert!(v["publicKey"].as_str().unwrap().starts_with("XPK_"));
+    }
+    let s = test_server(test_cfg(), master);
+    let app = s.router();
+    let req = Request::builder()
+        .method("OPTIONS")
+        .uri("/xpk/test-provider/user/x/.well-known/xipher")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .unwrap(),
+        "*"
+    );
+}
+
+#[tokio::test]
+async fn security_headers_and_callback_allowed() {
+    let s = test_server(test_cfg(), vec![1u8; 64]);
+    let app = s.router();
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/credential/user")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+    assert!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none()
+    );
+    assert_eq!(
+        res.headers().get(header::CONTENT_SECURITY_POLICY).unwrap(),
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+    );
+    assert_eq!(
+        res.headers().get(header::X_CONTENT_TYPE_OPTIONS).unwrap(),
+        "nosniff"
+    );
+
+    let mut cfg = test_cfg();
+    cfg.allowed_callback_urls = vec![
+        "https://xipher.org".into(),
+        "https://xipher.int.example.com".into(),
+    ];
+    let s = test_server(cfg, vec![1u8; 64]);
+    assert!(s.callback_allowed("https://xipher.org/callback"));
+    assert!(s.callback_allowed("https://xipher.int.example.com/x"));
+    assert!(!s.callback_allowed("https://evil.com"));
+    assert!(!s.callback_allowed("http://xipher.org"));
+    assert!(!s.callback_allowed("not-a-url"));
+}
+
+#[tokio::test]
+async fn docs_routes() {
+    let s = test_server(test_cfg(), vec![1u8; 64]);
+    let app = s.router();
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/openapi.json")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(
+        res.headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .unwrap(),
+        "*"
+    );
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(v["info"]["version"].as_str().is_some());
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/docs")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let text = String::from_utf8_lossy(&body);
+    assert!(text.contains("spec-url=\"/openapi.json\""));
+    assert!(!text.contains("src=\"http"));
+    assert!(!text.contains("href=\"http"));
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/docs/rapidoc-min.js")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let ct = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    assert!(body.len() > 10000);
+    assert!(ct.contains("javascript"));
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/docs/../go.mod")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::TEMPORARY_REDIRECT);
+    assert_eq!(res.headers().get(header::LOCATION).unwrap(), "/go.mod");
+
+    let res = app
+        .oneshot(
+            Request::builder()
+                .uri("/.well-known/api-catalog")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let text = String::from_utf8_lossy(&body);
+    assert!(text.contains("/openapi.json"));
+    assert!(text.contains("service-desc"));
+}
+
+#[tokio::test]
+async fn root_home_and_login_redirect() {
+    let mut cfg = test_cfg();
+    cfg.xipher_home_url = "https://xipher.org/app".into();
+    cfg.allowed_callback_urls = vec!["https://xipher.org".into()];
+    let mut prov = test_provider();
+    prov.placeholders.user = "person@example.com".into();
+    prov.placeholders.group = "platform-team".into();
+    let auth = Authenticator::test_auth(prov);
+    let s = Arc::new(Server::test_server(cfg, vec![auth], vec![1u8; 64]));
+    let app = s.router();
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let text = String::from_utf8_lossy(&body);
+    for want in [
+        "window.__XKMS_HOME__=",
+        "\"defaultXipherURL\":\"https://xipher.org/app\"",
+        "\"providerURL\":\"https://xkms.example.com/login\"",
+        "\"pubKeyPath\":\"/xpk/\"",
+        "\"id\":\"test-provider\"",
+        "\"types\":[\"user\",\"group\",\"service\"]",
+        "\"placeholders\":{\"group\":\"platform-team\",\"user\":\"person@example.com\"}",
+    ] {
+        assert!(text.contains(want), "missing {want} in {text}");
+    }
+    let res = app
+        .oneshot(
+            Request::builder()
+                .uri("/?xpk=XPK_test")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::FOUND);
+    assert_eq!(
+        res.headers().get(header::LOCATION).unwrap(),
+        "/login?xpk=XPK_test"
+    );
+}
+
+#[test]
+fn config_validation_and_loading() {
+    let yaml = r#"
+server:
+  port: 8080
+seed_file: /tmp/xkms.seed
+providers:
+  corp:
+    name: Corporate
+    issuer_url: https://sso.example.com
+    client_id: xkms
+    redirect_uri: https://xkms.example.com/callback
+    claims:
+      user: email
+    placeholders:
+      user: teammate@example.com
+auth_header:
+  type: bearer
+credential:
+  key: true
+xipher_urls:
+  default: https://xipher.org/app
+  allowed:
+    - https://xipher.int.example.com
+"#;
+    let dir = std::env::temp_dir().join(format!("xkms-cfg-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("xkms.yaml");
+    std::fs::write(&path, yaml).unwrap();
+    let c = Config::load(path.to_str().unwrap()).unwrap();
+    assert_eq!(c.xipher_home_url, "https://xipher.org/app");
+    assert_eq!(c.providers[0].placeholders.user, "teammate@example.com");
+    assert!(c.providers[0].client_secret.env.is_empty());
+    assert!(crate::config::origin_allowed(
+        "https://xipher.org/callback",
+        &c.allowed_callback_urls
+    ));
+    assert!(crate::config::origin_allowed(
+        "https://xipher.int.example.com/app",
+        &c.allowed_callback_urls
+    ));
+    assert_eq!(c.login.redirect_delay, 3);
+    assert!(c.login.remember);
+    assert!(c.post_quantum);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn kms_hkdf_matches_go_vector() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../testdata/compat/vectors.json"
+    );
+    let data = std::fs::read_to_string(path).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&data).unwrap();
+    use base64::Engine;
+    let b64 = |s: &str| base64::engine::general_purpose::STANDARD.decode(s).unwrap();
+    let master = b64(v["kms"]["master"].as_str().unwrap());
+    let derived = derive_seed(
+        &master,
+        v["kms"]["provider"].as_str().unwrap(),
+        v["kms"]["type"].as_str().unwrap(),
+        v["kms"]["id"].as_str().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(derived, b64(v["kms"]["derivedSeed"].as_str().unwrap()));
+}
+
+#[test]
+fn openapi_contract_matches_routes() {
+    let s = test_server(test_cfg(), vec![1u8; 64]);
+    let doc: serde_json::Value = serde_json::from_slice(&s.openapi).unwrap();
+    let mut documented = std::collections::HashSet::new();
+    for (path, ops) in doc["paths"].as_object().unwrap() {
+        for method in ops.as_object().unwrap().keys() {
+            documented.insert(format!("{} {}", method.to_uppercase(), path));
+        }
+    }
+    let mut registered = std::collections::HashSet::new();
+    for (method, pattern) in s.route_table() {
+        registered.insert(format!("{method} {pattern}"));
+    }
+    for pattern in &documented {
+        assert!(
+            registered.contains(pattern),
+            "contract documents {pattern} but XKMS does not serve it"
+        );
+    }
+    let undocumented = [
+        "GET /{$}",
+        "GET /favicon.svg",
+        "GET /favicon.ico",
+        "OPTIONS /xpk/",
+    ];
+    for pattern in undocumented {
+        assert!(
+            registered.contains(pattern),
+            "expected internal route {pattern} registered"
+        );
+        assert!(
+            !documented.contains(pattern),
+            "internal route {pattern} should not be in contract"
+        );
+        registered.remove(pattern);
+    }
+    for pattern in &registered {
+        assert!(
+            documented.contains(pattern),
+            "route {pattern} served but missing from OpenAPI contract"
+        );
+    }
+}

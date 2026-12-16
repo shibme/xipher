@@ -2,12 +2,12 @@
 
 # Xipher
 
-Xipher is a lightweight, server-free tool for key/password-based asymmetric encryption. Share sensitive data over any channel (the CLI, your browser, a Go program, or WebAssembly) without trusting a server with your secrets.
+Xipher is a lightweight, server-free tool for key/password-based asymmetric encryption. Share sensitive data over any channel (the CLI, your browser, a Go or Rust program, or WebAssembly) without trusting a server with your secrets.
 
 - **Quick start**: Encrypt your first secret in under a minute.
 - **CLI**: Scriptable encryption for your terminal.
 - **Web app**: No install. Everything runs in your browser.
-- **Go library**: Embed Xipher into your own programs.
+- **Go library and Rust crate**: Embed Xipher into your own programs.
 
 <a id="introduction"></a>
 
@@ -19,7 +19,8 @@ It is available in several forms that all share the same cryptography and wire f
 
 - **CLI**: a single binary for Linux, macOS, and Windows.
 - **Web app**: runs entirely in your browser via WebAssembly. Nothing is sent to a server.
-- **Go library**: `xipher.org/xipher` for embedding in your apps.
+- **Go library**: `xipher.org/xipher` for embedding in Go apps.
+- **Rust crate**: `xipher` on crates.io for embedding in Rust apps.
 - **WebAssembly module**: call Xipher directly from JavaScript.
 - **GitHub Action**: bring Xipher into your CI pipelines.
 
@@ -327,7 +328,7 @@ Access-Control-Allow-Origin: *
 Content-Type: application/json
 ```
 
-The CLI and Go library are not browsers and have no CORS restriction. They resolve any reachable HTTPS URL regardless of headers.
+The CLI and libraries are not browsers and have no CORS restriction. They resolve any reachable HTTPS URL regardless of headers.
 
 <a id="web-overview"></a>
 
@@ -512,7 +513,7 @@ Instead of `key`, you may send a `seed` and let the app derive the secret key fr
 }
 ```
 
-For backward compatibility the app also accepts a bare `XSK_…` string as the sealed payload (no name, id, or type). Seal with any Xipher binding, such as the Go library:
+For backward compatibility the app also accepts a bare `XSK_…` string as the sealed payload (no name, id, or type). Seal with any Xipher binding, such as the Go or Rust library:
 
 ```go
 import (
@@ -1012,6 +1013,30 @@ err = secretKey.DecryptStream(dst, src)
 
 Full API reference: [pkg.go.dev/xipher.org/xipher](https://pkg.go.dev/xipher.org/xipher).
 
+<a id="lib-rust"></a>
+
+## Rust library
+
+```bash
+cargo add xipher
+```
+
+```rust
+use xipher::SecretKey;
+
+fn main() -> xipher::Result<()> {
+    let secret_key = SecretKey::new()?;
+    let public_key = secret_key.public_key(true)?; // true = hybrid post-quantum
+    let ciphertext = public_key.encrypt(b"Hello, World!", true, true)?;
+    let plaintext = secret_key.decrypt(&ciphertext)?;
+    println!("Decrypted: {}", String::from_utf8_lossy(&plaintext));
+    Ok(())
+}
+```
+
+The crate exposes the same wire format as the CLI, WASM module, C API, and Go library.
+Full API reference: [docs.rs/xipher](https://docs.rs/xipher).
+
 <a id="wasm"></a>
 
 ## WebAssembly
@@ -1019,14 +1044,11 @@ Full API reference: [pkg.go.dev/xipher.org/xipher](https://pkg.go.dev/xipher.org
 Load the Xipher WASM module to call its functions directly from JavaScript. Every exported function returns an object shaped like `{ result }` or `{ error }`.
 
 ```html
-<script src="https://xipher.org/wasm/wasm_exec.js"></script>
+<script src="https://xipher.org/wasm/xipher.js"></script>
 <script>
-  const go = new Go();
-  WebAssembly.instantiateStreaming(
-    fetch("https://xipher.org/wasm/xipher.wasm"),
-    go.importObject
-  ).then((result) => {
-    go.run(result.instance);
+  initXipherWasm().then(async () => {
+    const sk = await xipherNewSecretKey();
+    console.log(sk.result); // "XSK_..."
   });
 </script>
 ```

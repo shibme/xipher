@@ -1,0 +1,16 @@
+[package]
+name = "xipher-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+xipher.workspace = true
+xipher-runtime = { workspace = true, default-features = false }
+wasm-bindgen.workspace = true
+js-sys = "0.3"
+getrandom = { workspace = true, features = ["wasm_js"] }

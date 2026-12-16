@@ -68,3 +68,4 @@ references, and for scripted encryption in CI. It is not a password manager, a T
 disk-encryption tool. It does not verify key ownership beyond TLS.
 
 Full details: https://xipher.org/docs.md
+For embedding, use `go get xipher.org/xipher` (Go) or `cargo add xipher` (Rust).

@@ -1,0 +1,32 @@
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const root = path.resolve(__dirname, '..');
+globalThis.window = globalThis;
+const js = fs.readFileSync(path.join(root, 'web/wasm/xipher.js'), 'utf8');
+vm.runInThisContext(js, { filename: 'xipher.js' });
+const bytes = fs.readFileSync(path.join(root, 'web/wasm/xipher.wasm'));
+const wasm = wasm_bindgen.initSync({ module: new WebAssembly.Module(bytes) });
+function unwrap(v, what) {
+  if (v && v.error) throw new Error(what + ': ' + v.error);
+  return v.result;
+}
+const sk = unwrap(wasm.xipherNewSecretKey(), 'newSecretKey');
+const pk = unwrap(wasm.xipherGetPublicKey(sk, false), 'getPublicKey');
+const ct = unwrap(wasm.xipherEncryptStr(pk, 'hello wasm'), 'encryptStr');
+const pt = unwrap(wasm.xipherDecryptStr(sk, ct), 'decryptStr');
+if (pt !== 'hello wasm') throw new Error('decryptStr mismatch: ' + pt);
+const seed = new Uint8Array(64);
+for (let i = 0; i < 64; i++) seed[i] = i;
+const sk2 = unwrap(wasm.xipherSecretKeyFromSeed(seed), 'secretKeyFromSeed');
+if (!sk2.startsWith('XSK_')) throw new Error('bad seed key');
+const encId = unwrap(wasm.xipherNewEncryptingTransformer(sk, true), 'newEncryptingTransformer');
+const c1 = unwrap(wasm.xipherEncryptThroughTransformer(encId, new Uint8Array(Buffer.from('stream test'))), 'encryptThroughTransformer');
+const c2 = unwrap(wasm.xipherCloseEncryptingTransformer(encId), 'closeEncryptingTransformer');
+const decId = unwrap(wasm.xipherNewDecryptingTransformer(sk), 'newDecryptingTransformer');
+const all = new Uint8Array([...c1, ...c2]);
+const d1 = unwrap(wasm.xipherDecryptThroughTransformer(decId, all), 'decryptThroughTransformer');
+const d2 = unwrap(wasm.xipherCloseDecryptingTransformer(decId), 'closeDecryptingTransformer');
+const out = Buffer.concat([Buffer.from(d1), Buffer.from(d2)]).toString();
+if (out !== 'stream test') throw new Error('stream mismatch: ' + out);
+console.log('wasm ok');

@@ -1,6 +1,6 @@
 # Xipher
 
-> Key/password-based asymmetric encryption with post-quantum security on by default. CLI, browser app (WebAssembly), Go library, and GitHub Action.
+> Key/password-based asymmetric encryption with post-quantum security on by default. CLI, browser app (WebAssembly), Go library, Rust crate, and GitHub Action.
 
 This is the Markdown entry point for the Xipher web app page.
 

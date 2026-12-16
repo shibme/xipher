@@ -26,8 +26,43 @@ jobs:
       uses: actions/setup-go@v7
       with:
         go-version: 'stable'
-    - name: Run unit tests
-      run: go test -v $(go list ./... | grep -v internal/wasm)
+    - name: Run Go library tests
+      run: go test -v ./...
+
+  rust-test:
+    name: Rust Test
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        components: rustfmt, clippy
+        targets: wasm32-unknown-unknown
+    - name: Cache Rust
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: rust
+    - name: Rust format check
+      run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+    - name: Rust tests
+      run: cargo test --manifest-path rust/Cargo.toml --workspace --locked
+    - name: Rust clippy
+      run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
+    - name: Verify generated C header
+      run: |
+        cargo install cbindgen --version 0.29.4 --locked
+        sh rust/scripts/gen-capi-header.sh
+        git diff --exit-code rust/crates/xipher-capi/xipher.h
+    - name: Install binaryen
+      run: sudo apt-get update && sudo apt-get install -y binaryen
+    - name: Build WASM
+      run: |
+        cargo install wasm-bindgen-cli --version 0.2.130 --locked
+        sh rust/scripts/build-wasm.sh web/wasm
+    - name: WASM smoke test
+      run: node rust/test-wasm.cjs
 
   build-test:
     name: Build Test
@@ -35,29 +70,61 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v7
-    - name: Login to GHCR
-      uses: docker/login-action@v4
+    - name: Set up Go
+      uses: actions/setup-go@v7
       with:
-        registry: ghcr.io
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-    - name: Download llvm-mingw
-      env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        go-version: 'stable'
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@stable
+    - name: Cache Rust
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: rust
+    - name: Build Go library
+      run: go build ./...
+    - name: Build Rust workspace
       run: |
-        ASSET_NAME=$(gh release view --repo mstorsjo/llvm-mingw --json assets -q '.assets[].name | select(test("ucrt-ubuntu.*x86_64\\.tar\\.xz$"))')
-        gh release download --repo mstorsjo/llvm-mingw --pattern "$ASSET_NAME" --dir "$RUNNER_TEMP"
-        mkdir -p "$RUNNER_TEMP/llvm-mingw"
-        tar -xf "$RUNNER_TEMP/$ASSET_NAME" --strip-components=1 -C "$RUNNER_TEMP/llvm-mingw"
-    - name: Build snapshot
+        export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME/.cargo/registry/src=registry --remap-path-prefix=$HOME=~"
+        cargo build --manifest-path rust/Cargo.toml -p xipher-cli --profile dist --locked
+        cargo build --manifest-path rust/Cargo.toml -p xipher-capi --release --locked
+    - name: CLI smoke test
       run: |
-        docker run --rm \
-        -w /workspace \
-        -v $PWD:/workspace \
-        -v $RUNNER_TEMP/llvm-mingw:/llvm-mingw \
-        ghcr.io/goreleaser/goreleaser-cross:latest \
-        build --clean --snapshot
-  
+        set -euo pipefail
+        BIN="$PWD/rust/target/dist/xipher"
+        "$BIN" --version | grep -m1 "Version"
+        OUT=$("$BIN" keygen --auto --json -q)
+        SK=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["secretKey"])' "$OUT")
+        PK=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["publicKey"])' "$OUT")
+        CT=$("$BIN" encrypt text -k "$PK" -t "build test" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["encryptedText"])')
+        PT=$(XIPHER_SECRET="$SK" "$BIN" decrypt text -c "$CT" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["decryptedText"])')
+        test "$PT" = "build test"
+    - name: C API smoke test
+      run: |
+        cat > /tmp/xipher_c_test.c <<'C'
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include "xipher.h"
+        int main(void) {
+          char *sk = 0, *pk = 0, *ct = 0, *pt = 0, *err = 0;
+          int sk_len = 0, pk_len = 0, ct_len = 0, pt_len = 0, err_len = 0;
+          XipherNewSecretKey(&sk, &sk_len, &err, &err_len);
+          if (!sk) return 1;
+          XipherGetPublicKey(sk, 0, &pk, &pk_len, &err, &err_len);
+          if (!pk) return 2;
+          XipherEncryptData(pk, "hello", &ct, &ct_len, &err, &err_len);
+          if (!ct) return 3;
+          XipherDecryptData(sk, ct, &pt, &pt_len, &err, &err_len);
+          if (!pt) return 4;
+          int rc = (pt_len != 5 || pt[0] != 'h') ? 5 : 0;
+          free(sk); free(pk); free(ct); free(pt);
+          return rc;
+        }
+        C
+        gcc /tmp/xipher_c_test.c -I rust/crates/xipher-capi \
+          -L rust/target/release -Wl,-rpath,"$PWD/rust/target/release" \
+          -lxipher_capi -o /tmp/xipher_c_test
+        /tmp/xipher_c_test
+
   action-test:
     name: Action Test
     runs-on: ${{ matrix.os }}

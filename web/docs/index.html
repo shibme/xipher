@@ -20,7 +20,7 @@
     <link rel="manifest" href="../manifest.json">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0a84ff">
-    <meta name="description" content="Xipher documentation: guides and examples for the CLI, web app, Go library, WebAssembly module, and GitHub Action.">
+    <meta name="description" content="Xipher documentation: guides and examples for the CLI, web app, Go and Rust libraries, WebAssembly module, and GitHub Action.">
     <link rel="icon" href="../assets/images/logo.svg" />
     <title>Xipher Docs · Guides & examples</title>
     <link rel="alternate" type="text/markdown" href="https://xipher.org/docs.md"
@@ -123,6 +123,7 @@
                     <a href="#lib-install" class="docs-nav-link">Go package</a>
                     <a href="#lib-usage" class="docs-nav-link">Usage</a>
                     <a href="#lib-streams" class="docs-nav-link">Streams</a>
+                    <a href="#lib-rust" class="docs-nav-link">Rust crate</a>
                 </div>
                 <div class="docs-nav-group">
                     <p class="docs-nav-title">More</p>
@@ -172,7 +173,7 @@
                         </a>
                         <a href="#lib-install" class="docs-card">
                             <span class="docs-card-icon">📦</span>
-                            <span class="docs-card-title">Go library</span>
+                            <span class="docs-card-title">Go &amp; Rust libraries</span>
                             <span class="docs-card-desc">Embed Xipher into your own programs.</span>
                         </a>
                     </div>
@@ -190,7 +191,8 @@
                         <li><strong>CLI</strong>: a single binary for Linux, macOS, and Windows.</li>
                         <li><strong>Web app</strong>: runs entirely in your browser via WebAssembly. Nothing is sent to
                             a server.</li>
-                        <li><strong>Go library</strong>: <code>xipher.org/xipher</code> for embedding in your apps.</li>
+                        <li><strong>Go library</strong>: <code>xipher.org/xipher</code> for embedding in Go apps.</li>
+                        <li><strong>Rust crate</strong>: <code>xipher</code> on crates.io for embedding in Rust apps.</li>
                         <li><strong>WebAssembly module</strong>: call Xipher directly from JavaScript.</li>
                         <li><strong>GitHub Action</strong>: bring Xipher into your CI pipelines.</li>
                     </ul>
@@ -537,7 +539,7 @@ xipher encrypt text -k "alice.example.com" -t "Secret message"
                     </div>
                     <pre class="code-block" data-lang="text"><code>Access-Control-Allow-Origin: *
 Content-Type: application/json</code></pre>
-                    <p>The CLI and Go library are not browsers and have no CORS restriction. They resolve any reachable
+                    <p>The CLI and libraries are not browsers and have no CORS restriction. They resolve any reachable
                         HTTPS URL regardless of headers.</p>
                 </section>
 
@@ -784,7 +786,7 @@ Content-Type: application/json</code></pre>
   "name": "Alice Example"
 }</code></pre>
                     <p>For backward compatibility the app also accepts a bare <code>XSK_…</code> string as the sealed
-                        payload (no name, id, or type). Seal with any Xipher binding, such as the Go library:</p>
+                        payload (no name, id, or type). Seal with any Xipher binding, such as the Go or Rust library:</p>
                     <pre class="code-block" data-lang="go"><code>import (
     "encoding/json"
     "xipher.org/xipher"
@@ -1330,19 +1332,35 @@ err = secretKey.DecryptStream(dst, src)</code></pre>
                     </p>
                 </section>
 
+                <section id="lib-rust" class="docs-section">
+                    <h2>Rust library</h2>
+                    <pre class="code-block" data-lang="bash"><code>cargo add xipher</code></pre>
+                    <pre class="code-block" data-lang="rust"><code>use xipher::SecretKey;
+
+fn main() -&gt; xipher::Result&lt;()&gt; {
+    let secret_key = SecretKey::new()?;
+    let public_key = secret_key.public_key(true)?; // true = hybrid post-quantum
+    let ciphertext = public_key.encrypt(b"Hello, World!", true, true)?;
+    let plaintext = secret_key.decrypt(&amp;ciphertext)?;
+    println!("Decrypted: {}", String::from_utf8_lossy(&amp;plaintext));
+    Ok(())
+}</code></pre>
+                    <p>The crate exposes the same wire format as the CLI, WASM module, C API, and Go library.
+                        Full API reference:
+                        <a href="https://docs.rs/xipher" target="_blank" rel="noopener">docs.rs/xipher</a>.
+                    </p>
+                </section>
+
                 <!-- WASM -->
                 <section id="wasm" class="docs-section">
                     <h2>WebAssembly</h2>
                     <p>Load the Xipher WASM module to call its functions directly from JavaScript. Every exported
                         function returns an object shaped like <code>{ result }</code> or <code>{ error }</code>.</p>
-                    <pre class="code-block" data-lang="html"><code>&lt;script src="https://xipher.org/wasm/wasm_exec.js"&gt;&lt;/script&gt;
+                    <pre class="code-block" data-lang="html"><code>&lt;script src="https://xipher.org/wasm/xipher.js"&gt;&lt;/script&gt;
 &lt;script&gt;
-  const go = new Go();
-  WebAssembly.instantiateStreaming(
-    fetch("https://xipher.org/wasm/xipher.wasm"),
-    go.importObject
-  ).then((result) =&gt; {
-    go.run(result.instance);
+  initXipherWasm().then(async () =&gt; {
+    const sk = await xipherNewSecretKey();
+    console.log(sk.result); // "XSK_..."
   });
 &lt;/script&gt;</code></pre>
                     <pre class="code-block" data-lang="javascript"><code>// Generate a random secret key

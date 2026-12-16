@@ -1,0 +1,80 @@
+use crate::config::CredentialConfig;
+use base64::Engine;
+use hkdf::Hkdf;
+use serde::{Deserialize, Serialize};
+use sha2::Sha256;
+use xipher::{PUBLIC_KEY_PREFIX, SecretKey};
+
+pub const ENTITY_USER: &str = "user";
+pub const ENTITY_GROUP: &str = "group";
+pub const ENTITY_SERVICE: &str = "service";
+pub const CREDENTIAL_SEED_LENGTH: usize = 64;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Credential {
+    #[serde(skip_serializing_if = "String::is_empty", default)]
+    pub seed: String,
+    #[serde(skip_serializing_if = "String::is_empty", default)]
+    pub key: String,
+    #[serde(skip_serializing_if = "String::is_empty", default)]
+    pub name: String,
+    pub id: String,
+    #[serde(rename = "type")]
+    pub entity_type: String,
+    pub timeout: i64,
+}
+
+pub fn derive_seed(
+    master: &[u8],
+    provider_id: &str,
+    entity_type: &str,
+    entity_id: &str,
+) -> Result<Vec<u8>, String> {
+    let info = format!("xkms:{provider_id}:{entity_type}:{entity_id}");
+    let hk = Hkdf::<Sha256>::new(None, master);
+    let mut seed = vec![0u8; CREDENTIAL_SEED_LENGTH];
+    hk.expand(info.as_bytes(), &mut seed)
+        .map_err(|_| "deriving seed: hkdf expand failed".to_string())?;
+    Ok(seed)
+}
+
+pub fn secret_key_from_seed(seed: &[u8]) -> Result<SecretKey, String> {
+    if seed.len() != CREDENTIAL_SEED_LENGTH {
+        return Err(format!(
+            "seed must be {CREDENTIAL_SEED_LENGTH} bytes, got {}",
+            seed.len()
+        ));
+    }
+    let mut arr = [0u8; CREDENTIAL_SEED_LENGTH];
+    arr.copy_from_slice(seed);
+    SecretKey::from_seed(arr).map_err(|e| e.to_string())
+}
+
+pub fn build_credential(
+    cfg: &CredentialConfig,
+    seed: &[u8],
+    entity_type: &str,
+    entity_id: &str,
+    name: &str,
+) -> Result<Credential, String> {
+    let mut cred = Credential {
+        seed: String::new(),
+        key: String::new(),
+        name: name.to_string(),
+        id: entity_id.to_string(),
+        entity_type: entity_type.to_string(),
+        timeout: cfg.timeout,
+    };
+    if cfg.seed {
+        cred.seed = base64::engine::general_purpose::STANDARD.encode(seed);
+    }
+    if cfg.key {
+        let sk = secret_key_from_seed(seed)?;
+        cred.key = sk.to_string().map_err(|e| e.to_string())?;
+    }
+    Ok(cred)
+}
+
+pub fn is_pub_key_str(s: &str) -> bool {
+    s.starts_with(PUBLIC_KEY_PREFIX)
+}

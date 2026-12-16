@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"regexp"
+	"sync"
 
 	"xipher.org/xipher/internal/crypto/asx"
 	"xipher.org/xipher/internal/crypto/xcp"
@@ -13,14 +14,18 @@ import (
 // or directly generated from random data. It supports both symmetric and asymmetric
 // encryption operations and maintains internal state for efficient key derivation.
 type SecretKey struct {
-	version    uint8                // Key format version
-	keyType    uint8                // Type of key (direct or password-based)
-	password   []byte               // Original password (for password-based keys)
-	spec       *kdfSpec             // KDF specification (for password-based keys)
-	key        []byte               // Derived or direct key material
-	symmCipher *xcp.SymmetricCipher // Cached symmetric cipher instance
-	specKeyMap map[string][]byte    // Cache for derived keys with different specs
+	version      uint8                // Key format version
+	keyType      uint8                // Type of key (direct or password-based)
+	password     []byte               // Original password (for password-based keys)
+	spec         *kdfSpec             // KDF specification (for password-based keys)
+	key          []byte               // Derived or direct key material
+	symmCipher   *xcp.SymmetricCipher // Cached symmetric cipher instance
+	specKeyMu    sync.Mutex           // Guards the bounded per-key KDF cache
+	specKeyMap   map[string][]byte    // Bounded cache for derived keys with different specs
+	specKeyOrder []string             // Insertion order for deterministic cache eviction
 }
+
+const maxKdfSpecCacheEntries = 4
 
 // NewSecretKeyForPassword creates a new secret key derived from the given password.
 // It uses default KDF parameters for key derivation (16 iterations, 64MB memory, 1 thread).
@@ -81,7 +86,8 @@ func newSecretKeyForPwdAndSpec(password []byte, spec *kdfSpec) (secretKey *Secre
 		spec:       spec,
 		specKeyMap: make(map[string][]byte),
 	}
-	secretKey.key = secretKey.getKeyForPwdSpec(*spec)
+	initialKey := secretKey.getKeyForPwdSpec(*spec)
+	secretKey.key = append([]byte(nil), initialKey...)
 	return secretKey, nil
 }
 
@@ -200,14 +206,30 @@ func isPwdBased(keyType uint8) bool {
 }
 
 // getKeyForPwdSpec derives or retrieves a cached key for the given KDF specification.
-// This implements caching to avoid redundant key derivation operations.
+// The cache is bounded per SecretKey so a long-lived process decrypting data with
+// many distinct KDF specs cannot grow memory without limit. Evicted key material is
+// zeroed before removal.
 func (secretKey *SecretKey) getKeyForPwdSpec(spec kdfSpec) (key []byte) {
 	specBytes := spec.bytes()
-	key = secretKey.specKeyMap[string(specBytes)]
-	if len(key) == 0 {
-		key = spec.getCipherKey(secretKey.password)
-		secretKey.specKeyMap[string(specBytes)] = key
+	specKey := string(specBytes)
+	secretKey.specKeyMu.Lock()
+	defer secretKey.specKeyMu.Unlock()
+	if cached, ok := secretKey.specKeyMap[specKey]; ok && len(cached) > 0 {
+		return cached
 	}
+	key = spec.getCipherKey(secretKey.password)
+	if len(secretKey.specKeyMap) >= maxKdfSpecCacheEntries && len(secretKey.specKeyOrder) > 0 {
+		oldest := secretKey.specKeyOrder[0]
+		secretKey.specKeyOrder = secretKey.specKeyOrder[1:]
+		if oldKey, ok := secretKey.specKeyMap[oldest]; ok {
+			for i := range oldKey {
+				oldKey[i] = 0
+			}
+			delete(secretKey.specKeyMap, oldest)
+		}
+	}
+	secretKey.specKeyMap[specKey] = key
+	secretKey.specKeyOrder = append(secretKey.specKeyOrder, specKey)
 	return key
 }
 

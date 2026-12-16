@@ -23,7 +23,7 @@ const urlsToCache = [
   '/lib/StreamSaver/mitm.html',
   '/lib/StreamSaver/StreamSaver.js',
   '/lib/StreamSaver/sw.js',
-  '/wasm/wasm_exec.js',
+  '/wasm/xipher.js',
   '/wasm/xipher.wasm',
   '/docs/',
   '/docs/index.html',

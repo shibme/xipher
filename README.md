@@ -4,6 +4,8 @@
 	<p><strong>Key/password-based asymmetric encryption with post-quantum security on by default</strong></p>
 	
 [![Go Reference](https://pkg.go.dev/badge/xipher.org/xipher.svg)](https://pkg.go.dev/xipher.org/xipher)
+[![Crates.io](https://img.shields.io/crates/v/xipher)](https://crates.io/crates/xipher)
+[![Rust docs](https://docs.rs/xipher/badge.svg)](https://docs.rs/xipher)
 [![Go Report Card](https://goreportcard.com/badge/xipher.org/xipher)](https://goreportcard.com/report/xipher.org/xipher)
 [![Test Status](https://github.com/shibme/xipher/actions/workflows/test.yaml/badge.svg)](https://github.com/shibme/xipher/actions/workflows/test.yaml)
 [![Release Status](https://github.com/shibme/xipher/actions/workflows/release.yaml/badge.svg)](https://github.com/shibme/xipher/actions/workflows/release.yaml)
@@ -20,7 +22,7 @@ Xipher is a collection of cryptographic primitives for key/password-based asymme
 - Asymmetric encryption using key/password-derived public keys
 - Stream processing with built-in compression
 - Post-quantum security by default (hybrid X25519 + ML-KEM-1024)
-- Available as CLI tool, Go library, WebAssembly module, and web interface
+- Available as CLI tool, Rust crate, Go library, WebAssembly module, and web interface
 - Optimized for both small and large data
 
 ## Quick Start
@@ -36,6 +38,9 @@ curl -fsSL https://xipher.org/install/install.sh | sh
 
 # Go package
 go get -u xipher.org/xipher
+
+# Rust crate
+cargo add xipher
 ```
 
 See the [installation guide](https://xipher.org/docs/#cli-install) for Windows, Docker, binary downloads, and version pinning.
@@ -46,7 +51,7 @@ See the [installation guide](https://xipher.org/docs/#cli-install) for Windows, 
 ![Demo](https://xipher.org/assets/previews/demo.gif)
 
 #### Go Package Example
-See the [Go library guide](https://xipher.org/docs/#lib-usage) for derive-key/encrypt/decrypt and streaming examples, and the [API reference](https://pkg.go.dev/xipher.org/xipher) for the full surface.
+See the [library guide](https://xipher.org/docs/#lib-usage) for Go derive-key/encrypt/decrypt and streaming examples, the [Rust crate guide](https://xipher.org/docs/#lib-rust), and the API references on [pkg.go.dev](https://pkg.go.dev/xipher.org/xipher) and [docs.rs](https://docs.rs/xipher).
 
 ## Usage
 
@@ -77,6 +82,7 @@ Argon2id key derivation, Curve25519 / X25519 (with a post-quantum hybrid that co
 - Guides & examples: [xipher.org/docs](https://xipher.org/docs/)
 - Architecture & cryptography: [xipher.org/docs/#arch-overview](https://xipher.org/docs/#arch-overview)
 - Go API reference: [pkg.go.dev/xipher.org/xipher](https://pkg.go.dev/xipher.org/xipher)
+- Rust API reference: [docs.rs/xipher](https://docs.rs/xipher)
 - Web interface: [xipher.org](https://xipher.org)
 
 ## For AI agents

@@ -7,7 +7,7 @@
 (function () {
     "use strict";
 
-    // Keep these in lockstep with internal/utils/resolver.go (the shared spec).
+    // Keep these in lockstep with rust/crates/xipher-runtime/src/lib.rs (the shared spec).
     const WELL_KNOWN_KEY_PATH = "/.well-known/xipher";
     const MAX_KEY_RESP_BYTES = 8 << 10; // 8 KiB
     const MAX_KEY_NAME_LEN = 64;

@@ -48,32 +48,13 @@ function _pruneWasmIDB(db) {
 }
 
 async function loadXipherWASM() {
-    if (!WebAssembly.instantiateStreaming) {
-        WebAssembly.instantiateStreaming = async (resp, importObject) => {
-            const source = await (await resp).arrayBuffer();
-            return await WebAssembly.instantiate(source, importObject);
-        };
+    // Keep the release workflow's cache-busting placeholder in this file.
+    // const WASM_CACHE_KEY = 'xipher-cache';
+    if (window.xipherWasmReady) return;
+    if (typeof window.initXipherWasm !== 'function') {
+        throw new Error('Xipher WASM loader is not loaded');
     }
-    const go = new Go();
-    try {
-        const db = await _openWasmIDB();
-        _pruneWasmIDB(db); // fire-and-forget cleanup of stale version entries
-        const cached = await _getFromIDB(db, WASM_CACHE_KEY);
-        if (cached) {
-            const result = await WebAssembly.instantiate(cached, go.importObject);
-            go.run(result.instance);
-            return;
-        }
-        const wasmPath = window.XIPHER_WASM_PATH || 'wasm/xipher.wasm';
-        const result = await WebAssembly.instantiateStreaming(fetch(wasmPath), go.importObject);
-        go.run(result.instance);
-        _putInIDB(db, WASM_CACHE_KEY, result.module).catch(() => {}); // fire-and-forget
-    } catch (_) {
-        // IDB unavailable (e.g. private browsing) - fall back to normal load
-        const wasmPath = window.XIPHER_WASM_PATH || 'wasm/xipher.wasm';
-        const result = await WebAssembly.instantiateStreaming(fetch(wasmPath), go.importObject);
-        go.run(result.instance);
-    }
+    await window.initXipherWasm();
 }
 
 async function genXipherSecretKey() {

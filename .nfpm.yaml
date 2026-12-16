@@ -1,0 +1,18 @@
+name: xipher
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${XIPHER_VERSION}
+version_schema: semver
+release: 1
+section: default
+priority: extra
+maintainer: Shibly Meeran <shibme@shib.me>
+description: Xipher is a curated collection of cryptographic primitives put together to perform key/password based asymmetric encryption.
+vendor: Xipher
+homepage: https://xipher.org
+license: MIT
+contents:
+  - src: ${XIPHER_BIN}
+    dst: /usr/bin/xipher
+    file_info:
+      mode: 0755

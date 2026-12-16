@@ -5,6 +5,13 @@ on:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
 
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+
 jobs:
 
   test:
@@ -19,102 +26,299 @@ jobs:
       uses: actions/setup-go@v7
       with:
         go-version: 'stable'
-    - name: Run unit tests
-      run: go test -v .
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@stable
+    - name: Cache Rust
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: rust
+    - name: Run Go library tests
+      run: go test -v ./...
+    - name: Run Rust tests
+      run: cargo test --manifest-path rust/Cargo.toml --workspace --locked
+    - name: Check tag matches crate version
+      run: |
+        set -euo pipefail
+        TAG_VERSION="${GITHUB_REF_NAME#v}"
+        CARGO_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("rust/Cargo.toml","rb"))["workspace"]["package"]["version"])')
+        test "$TAG_VERSION" = "$CARGO_VERSION"
 
-  release-binaries:
-    name: Release Binaries
+  release-init:
+    name: Initialize Release
     needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      packages: write
     steps:
-    - name: Set Xipher version
-      run: echo "XIPHER_VERSION=${GITHUB_REF_NAME:1}" >> $GITHUB_ENV
     - name: Checkout
       uses: actions/checkout@v7
-      with:
-        fetch-depth: 0
-    - name: Login to GHCR
-      uses: docker/login-action@v4
-      with:
-        registry: ghcr.io
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-    - name: Prepare web assets
-      run: |
-        mkdir -p .ignore
-        cp -r web .ignore
-        sed -i "s/xipher-cache/xipher-v${{ env.XIPHER_VERSION }}/g" .ignore/web/js/service-worker.js .ignore/web/js/xipher.js
-        sed -i "s|<span class=\"xipher-version\">[^<]*</span>|<span class=\"xipher-version\">${{ env.XIPHER_VERSION }}</span>|g" .ignore/web/index.html .ignore/web/docs/index.html
-    - name: Download llvm-mingw
+    - name: Ensure GitHub release exists
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
-        ASSET_NAME=$(gh release view --repo mstorsjo/llvm-mingw --json assets -q '.assets[].name | select(test("ucrt-ubuntu.*x86_64\\.tar\\.xz$"))')
-        gh release download --repo mstorsjo/llvm-mingw --pattern "$ASSET_NAME" --dir "$RUNNER_TEMP"
-        mkdir -p "$RUNNER_TEMP/llvm-mingw"
-        tar -xf "$RUNNER_TEMP/$ASSET_NAME" --strip-components=1 -C "$RUNNER_TEMP/llvm-mingw"
-    - name: Copy wasm_exec.js
-      run: |
-        docker run --rm \
-        -w /workspace \
-        -v $PWD:/workspace \
-        -v $RUNNER_TEMP/llvm-mingw:/llvm-mingw \
-        --entrypoint sh \
-        ghcr.io/goreleaser/goreleaser-cross:latest \
-        -c "cp \$(go env GOROOT)/lib/wasm/wasm_exec.js .ignore"
-    - name: Release binaries
-      run: |
-        docker run --rm \
-        -w /workspace \
-        -v $PWD:/workspace \
-        -v $RUNNER_TEMP/llvm-mingw:/llvm-mingw \
-        -e GITHUB_TOKEN \
-        -e HOMEBREW_SSH_KEY \
-        -v $RUNNER_TEMP/llvm-mingw:/llvm-mingw \
-        ghcr.io/goreleaser/goreleaser-cross:latest \
-        release --clean
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        HOMEBREW_SSH_KEY: ${{ secrets.HOMEBREW_SSH_KEY }}
+        set -euo pipefail
+        if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Xipher ${GITHUB_REF_NAME}"
+        fi
 
-  major-version-tag:
-    name: Major Version Tag
-    needs: release-binaries
+  release-binaries:
+    name: Release Binaries
+    needs: release-init
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, asset_os: linux, asset_arch: amd64, cross: zig, exe: "", python: python3 }
+          - { os: ubuntu-latest, target: aarch64-unknown-linux-musl, asset_os: linux, asset_arch: arm64, cross: zig, exe: "", python: python3 }
+          - { os: ubuntu-latest, target: armv7-unknown-linux-musleabihf, asset_os: linux, asset_arch: arm, cross: zig, exe: "", python: python3 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, asset_os: darwin, asset_arch: amd64, cross: native, exe: "", python: python3 }
+          - { os: macos-15, target: aarch64-apple-darwin, asset_os: darwin, asset_arch: arm64, cross: native, exe: "", python: python3 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, asset_os: windows, asset_arch: amd64, cross: native, exe: ".exe", python: python }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, asset_os: windows, asset_arch: arm64, cross: native, exe: ".exe", python: python }
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Set build metadata
+      run: |
+        echo "XIPHER_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+        echo "XIPHER_COMMIT_DATE=$(git log -1 --format=%cI)" >> "$GITHUB_ENV"
+        echo "XIPHER_FULL_COMMIT=${GITHUB_SHA}" >> "$GITHUB_ENV"
+        echo "XIPHER_RELEASE_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ matrix.target }}
+    - name: Cache Rust
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: rust
+    - name: Set up Zig
+      if: matrix.cross == 'zig'
+      uses: goto-bus-stop/setup-zig@v2
+      with:
+        version: 0.13.0
+    - name: Build CLI (cross via zigbuild)
+      if: matrix.cross == 'zig'
+      run: |
+        set -euo pipefail
+        export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME/.cargo/registry/src=registry --remap-path-prefix=$HOME=~"
+        cargo install cargo-zigbuild --locked
+        cargo zigbuild --manifest-path rust/Cargo.toml --profile dist --locked \
+          --target "${{ matrix.target }}" -p xipher-cli --bin xipher
+    - name: Build CLI (native)
+      if: matrix.cross == 'native'
+      run: |
+        set -euo pipefail
+        export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME/.cargo/registry/src=registry --remap-path-prefix=$HOME=~"
+        cargo build --manifest-path rust/Cargo.toml --profile dist --locked \
+          --target "${{ matrix.target }}" -p xipher-cli --bin xipher
+    - name: Package archive
+      env:
+        ASSET_OS: ${{ matrix.asset_os }}
+        ASSET_ARCH: ${{ matrix.asset_arch }}
+        PYTHON_CMD: ${{ matrix.python }}
+      run: |
+        set -euo pipefail
+        mkdir -p "dist/xipher-cli_${ASSET_OS}_${ASSET_ARCH}"
+        cp "rust/target/${{ matrix.target }}/dist/xipher${{ matrix.exe }}" \
+           "dist/xipher-cli_${ASSET_OS}_${ASSET_ARCH}/xipher${{ matrix.exe }}"
+        cp LICENSE README.md "dist/xipher-cli_${ASSET_OS}_${ASSET_ARCH}/"
+        "$PYTHON_CMD" - <<'PY'
+        import glob, os, zipfile
+        os_name = os.environ["ASSET_OS"]
+        arch = os.environ["ASSET_ARCH"]
+        stage = f"dist/xipher-cli_{os_name}_{arch}"
+        with zipfile.ZipFile(f"xipher_{os_name}_{arch}.zip", "w", zipfile.ZIP_DEFLATED) as z:
+            for path in sorted(glob.glob(os.path.join(stage, "*"))):
+                z.write(path, os.path.basename(path))
+        PY
+    - name: Upload release asset
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: gh release upload "$GITHUB_REF_NAME" "xipher_${{ matrix.asset_os }}_${{ matrix.asset_arch }}.zip" --clobber
+
+  release-wasm:
+    name: Release WASM and Web
+    needs: release-init
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
     - name: Checkout
       uses: actions/checkout@v7
-      with:
-        fetch-depth: 0
-    - name: Update major tag
+    - name: Set build metadata
       run: |
-        FULL_VER_TAG=${{ github.ref_name }}
-        MAJOR_VER_TAG=$(echo "$FULL_VER_TAG" | grep -oE '^v[0-9]+')
-        git config user.name "${{ github.actor }}"
-        git config user.email "${{ github.actor }}@users.noreply.github.com"
-        git tag -f "$MAJOR_VER_TAG"
-        git push origin "$MAJOR_VER_TAG" --force
+        echo "XIPHER_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+        echo "XIPHER_COMMIT_DATE=$(git log -1 --format=%cI)" >> "$GITHUB_ENV"
+        echo "XIPHER_FULL_COMMIT=${GITHUB_SHA}" >> "$GITHUB_ENV"
+        echo "XIPHER_RELEASE_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: wasm32-unknown-unknown
+    - name: Cache Rust
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: rust
+    - name: Install wasm-bindgen and binaryen
+      run: |
+        sudo apt-get update && sudo apt-get install -y binaryen
+        cargo install wasm-bindgen-cli --version 0.2.130 --locked
+    - name: Build WASM
+      run: sh rust/scripts/build-wasm.sh web/wasm
+    - name: Package WASM archive
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import zipfile
+        with zipfile.ZipFile("xipher_js_wasm.zip", "w", zipfile.ZIP_DEFLATED) as z:
+            z.write("web/wasm/xipher.wasm", "xipher.wasm")
+            z.write("web/wasm/xipher.js", "xipher.js")
+        PY
+    - name: Prepare and package web assets
+      run: |
+        set -euo pipefail
+        rm -rf .ignore
+        mkdir -p .ignore
+        cp -r web .ignore
+        sed -i "s/xipher-cache/xipher-v${GITHUB_REF_NAME#v}/g" .ignore/web/js/service-worker.js .ignore/web/js/xipher.js
+        sed -i "s|<span class=\"xipher-version\">[^<]*</span>|<span class=\"xipher-version\">${GITHUB_REF_NAME#v}</span>|g" .ignore/web/index.html .ignore/web/docs/index.html
+        python3 - <<'PY'
+        import os, zipfile
+        with zipfile.ZipFile("xipher-web.zip", "w", zipfile.ZIP_DEFLATED) as z:
+            for root, _, files in os.walk(".ignore/web"):
+                for name in files:
+                    full = os.path.join(root, name)
+                    rel = os.path.relpath(full, ".ignore/web")
+                    z.write(full, rel)
+        PY
+    - name: Upload release assets
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        gh release upload "$GITHUB_REF_NAME" xipher_js_wasm.zip xipher-web.zip --clobber
+
+  release-shared-libs:
+    name: Release Shared Libraries
+    needs: release-init
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15-intel, target: x86_64-apple-darwin, asset_os: darwin, asset_arch: amd64, cross: native, python: python3 }
+          - { os: macos-15, target: aarch64-apple-darwin, asset_os: darwin, asset_arch: arm64, cross: native, python: python3 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, asset_os: windows, asset_arch: amd64, cross: native, python: python }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, asset_os: windows, asset_arch: arm64, cross: native, python: python }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, asset_os: linux, asset_arch: amd64, cross: zig, python: python3 }
+          - { os: ubuntu-latest, target: aarch64-unknown-linux-gnu, asset_os: linux, asset_arch: arm64, cross: zig, python: python3 }
+          - { os: ubuntu-latest, target: armv7-unknown-linux-gnueabihf, asset_os: linux, asset_arch: arm, cross: zig, python: python3 }
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Set build metadata
+      run: |
+        echo "XIPHER_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+        echo "XIPHER_COMMIT_DATE=$(git log -1 --format=%cI)" >> "$GITHUB_ENV"
+        echo "XIPHER_FULL_COMMIT=${GITHUB_SHA}" >> "$GITHUB_ENV"
+        echo "XIPHER_RELEASE_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ matrix.target }}
+    - name: Cache Rust
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: rust
+    - name: Set up Zig
+      if: matrix.cross == 'zig'
+      uses: goto-bus-stop/setup-zig@v2
+      with:
+        version: 0.13.0
+    - name: Build shared library (zigbuild)
+      if: matrix.cross == 'zig'
+      run: |
+        set -euo pipefail
+        export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME/.cargo/registry/src=registry --remap-path-prefix=$HOME=~"
+        cargo install cargo-zigbuild --locked
+        cargo zigbuild --manifest-path rust/Cargo.toml --release --locked \
+          --target "${{ matrix.target }}" -p xipher-capi
+    - name: Build shared library (native)
+      if: matrix.cross == 'native'
+      run: |
+        set -euo pipefail
+        export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME/.cargo/registry/src=registry --remap-path-prefix=$HOME=~"
+        cargo build --manifest-path rust/Cargo.toml --release --locked \
+          --target "${{ matrix.target }}" -p xipher-capi
+    - name: Package shared library
+      env:
+        ASSET_OS: ${{ matrix.asset_os }}
+        ASSET_ARCH: ${{ matrix.asset_arch }}
+        TARGET_TRIPLE: ${{ matrix.target }}
+        PYTHON_CMD: ${{ matrix.python }}
+      run: |
+        set -euo pipefail
+        STAGE="dist/shared_${ASSET_OS}_${ASSET_ARCH}"
+        mkdir -p "$STAGE"
+        TDIR="rust/target/${TARGET_TRIPLE}/release"
+        case "${TARGET_TRIPLE}" in
+          *apple-darwin*)
+            LIB=$(find "$TDIR" -maxdepth 2 -name 'libxipher_capi.dylib' | head -1)
+            cp "$LIB" "$STAGE/xipher.dylib"
+            ;;
+          *linux-gnu*)
+            LIB=$(find "$TDIR" -maxdepth 2 -name 'libxipher_capi.so' | head -1)
+            cp "$LIB" "$STAGE/xipher.so"
+            ;;
+          *windows-msvc*)
+            DLL=$(find "$TDIR" -maxdepth 2 -name 'xipher_capi.dll' | head -1)
+            cp "$DLL" "$STAGE/xipher.dll"
+            LIB=$(find "$TDIR" -maxdepth 3 -name 'xipher_capi.dll.lib' | head -1 || true)
+            if [ -n "${LIB:-}" ]; then cp "$LIB" "$STAGE/xipher.lib"; fi
+            ;;
+        esac
+        cp rust/crates/xipher-capi/xipher.h "$STAGE/xipher.h"
+        cp LICENSE README.md "$STAGE/"
+        "$PYTHON_CMD" - <<'PY'
+        import glob, os, zipfile
+        os_name = os.environ["ASSET_OS"]
+        arch = os.environ["ASSET_ARCH"]
+        stage = f"dist/shared_{os_name}_{arch}"
+        with zipfile.ZipFile(f"xipher-shared-lib_{os_name}_{arch}.zip", "w", zipfile.ZIP_DEFLATED) as z:
+            for path in sorted(glob.glob(os.path.join(stage, "*"))):
+                z.write(path, os.path.basename(path))
+        PY
+    - name: Upload release asset
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: gh release upload "$GITHUB_REF_NAME" "xipher-shared-lib_${{ matrix.asset_os }}_${{ matrix.asset_arch }}.zip" --clobber
 
   release-packages:
     name: Release Packages
-    needs: release-binaries
+    needs: [release-binaries, release-wasm, release-shared-libs]
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: write
       id-token: write
     steps:
     - name: Set Xipher version
-      run: echo "XIPHER_VERSION=${GITHUB_REF_NAME:1}" >> $GITHUB_ENV
+      run: echo "XIPHER_VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_ENV
     - name: Checkout
       uses: actions/checkout@v7
       with:
         fetch-depth: 0
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version: 'stable'
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@stable
     - name: Login to GHCR
       uses: docker/login-action@v4
       with:
@@ -141,19 +345,140 @@ jobs:
       uses: aws-actions/amazon-ecr-login@v2
       with:
         registry-type: public
-    - name: Download binaries
+    - name: Download release archives
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         set -euo pipefail
+        mkdir -p release-assets
+        gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+          --pattern 'xipher_*.zip' --pattern 'xipher-shared-lib_*.zip' --pattern 'xipher-web.zip' \
+          --dir release-assets
         for arch in amd64 arm64; do
-          gh release download ${{ github.ref_name }} --repo ${{ github.repository }} \
-            --pattern "xipher_linux_${arch}.zip" --dir "$RUNNER_TEMP"
           mkdir -p "dist/xipher-cli_linux_${arch}"
-          unzip -o "$RUNNER_TEMP/xipher_linux_${arch}.zip" xipher -d "dist/xipher-cli_linux_${arch}"
+          unzip -o "release-assets/xipher_linux_${arch}.zip" xipher -d "dist/xipher-cli_linux_${arch}"
           chmod +x "dist/xipher-cli_linux_${arch}/xipher"
         done
         ls -lh dist/xipher-cli_linux_*/xipher
+    - name: Generate completions and add to CLI archives
+      run: |
+        set -euo pipefail
+        mkdir -p release-assets/bin_linux_amd64 completions
+        unzip -o release-assets/xipher_linux_amd64.zip xipher -d release-assets/bin_linux_amd64
+        chmod +x release-assets/bin_linux_amd64/xipher
+        XBIN=release-assets/bin_linux_amd64/xipher
+        "$XBIN" completion bash > completions/xipher.bash
+        "$XBIN" completion zsh > completions/_xipher
+        "$XBIN" completion fish > completions/xipher.fish
+        python3 - <<'PY'
+        import glob, os, zipfile, tempfile
+        completions = [
+            ("completions/xipher.bash", "completions/xipher.bash"),
+            ("completions/_xipher", "completions/_xipher"),
+            ("completions/xipher.fish", "completions/xipher.fish"),
+        ]
+        for archive in sorted(glob.glob("release-assets/xipher_*_*.zip")):
+            base = os.path.basename(archive)
+            if base.startswith("xipher-shared-lib_") or base in ("xipher-web.zip", "xipher_js_wasm.zip"):
+                continue
+            parts = base[:-4].split("_")
+            if len(parts) != 3 or parts[1] not in ("linux", "darwin", "windows"):
+                continue
+            tmp = archive + ".new"
+            with zipfile.ZipFile(archive, "r") as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+                for item in zin.infolist():
+                    zout.writestr(item, zin.read(item.filename))
+                for src, arc in completions:
+                    zout.write(src, arc)
+            os.replace(tmp, archive)
+        PY
+        gh release upload "$GITHUB_REF_NAME" release-assets/xipher_*_*.zip --clobber
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    - name: Build nFPM packages
+      run: |
+        set -euo pipefail
+        go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+        export PATH="$(go env GOPATH)/bin:$PATH"
+        for entry in "amd64:amd64:amd64" "arm64:arm64:arm64" "arm:arm6:armv6" "arm:arm7:armv7"; do
+          asset_arch=$(echo "$entry" | cut -d: -f1)
+          nfpm_arch=$(echo "$entry" | cut -d: -f2)
+          pkg_arch=$(echo "$entry" | cut -d: -f3)
+          work="/tmp/pkg-${pkg_arch}"
+          rm -rf "$work"
+          unzip -o "release-assets/xipher_linux_${asset_arch}.zip" xipher -d "$work"
+          chmod +x "$work/xipher"
+          sed -e "s|\${NFPM_ARCH}|${nfpm_arch}|g" \
+              -e "s|\${XIPHER_VERSION}|${XIPHER_VERSION}|g" \
+              -e "s|\${XIPHER_BIN}|${work}/xipher|g" .nfpm.yaml > "/tmp/nfpm-${pkg_arch}.yaml"
+          for fmt in deb rpm apk; do
+            nfpm package --config "/tmp/nfpm-${pkg_arch}.yaml" --packager "$fmt" \
+              --target "release-assets/xipher_${XIPHER_VERSION}_linux_${pkg_arch}.${fmt}"
+          done
+        done
+    - name: Publish checksums and Homebrew cask
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        HOMEBREW_SSH_KEY: ${{ secrets.HOMEBREW_SSH_KEY }}
+      run: |
+        set -euo pipefail
+        sha256sum release-assets/xipher_*_*.zip release-assets/xipher-shared-lib_*.zip \
+          release-assets/xipher-web.zip release-assets/xipher_*.deb \
+          release-assets/xipher_*.rpm release-assets/xipher_*.apk \
+          | sed 's|release-assets/||' > release-assets/xipher_checksums.txt
+        gh release upload "$GITHUB_REF_NAME" \
+          release-assets/xipher_*.deb release-assets/xipher_*.rpm release-assets/xipher_*.apk \
+          release-assets/xipher_checksums.txt --clobber
+        ARM_SHA=$(sha256sum release-assets/xipher_darwin_arm64.zip | awk '{print $1}')
+        INTEL_SHA=$(sha256sum release-assets/xipher_darwin_amd64.zip | awk '{print $1}')
+        mkdir -p ~/.ssh
+        printf '%s\n' "$HOMEBREW_SSH_KEY" > ~/.ssh/id_ed25519
+        chmod 600 ~/.ssh/id_ed25519
+        ssh-keyscan github.com >> ~/.ssh/known_hosts
+        rm -rf /tmp/homebrew-tap
+        git clone git@github.com:shibme/homebrew-tap.git /tmp/homebrew-tap
+        mkdir -p /tmp/homebrew-tap/Casks
+        cat > /tmp/homebrew-tap/Casks/xipher.rb <<RUBY
+        cask "xipher" do
+          version "${XIPHER_VERSION}"
+          sha256 arm:   "${ARM_SHA}",
+                 intel: "${INTEL_SHA}"
+          url "https://github.com/shibme/xipher/releases/download/v#{version}/xipher_darwin_#{arch}.zip"
+          name "Xipher"
+          desc "Xipher is a curated collection of cryptographic primitives put together to perform key/password based asymmetric encryption."
+          homepage "https://xipher.org"
+          binary "xipher"
+          bash_completion "completions/xipher.bash"
+          zsh_completion "completions/_xipher"
+          fish_completion "completions/xipher.fish"
+          preflight_steps do
+            on_macos do
+              run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "xipher"], chdir: "."
+            end
+          end
+        end
+        RUBY
+        cd /tmp/homebrew-tap
+        git config user.name "${GITHUB_ACTOR}"
+        git config user.email "${GITHUB_ACTOR}@users.noreply.github.com"
+        git add Casks/xipher.rb
+        if ! git diff --cached --quiet; then
+          git commit -m "Update xipher to v${XIPHER_VERSION}"
+          git push origin HEAD
+        fi
+    - name: Publish Rust crate
+      env:
+        CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+      run: |
+        set -euo pipefail
+        TAG_VERSION="${GITHUB_REF_NAME#v}"
+        CARGO_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("rust/Cargo.toml","rb"))["workspace"]["package"]["version"])')
+        test "$TAG_VERSION" = "$CARGO_VERSION"
+        if curl -fsS "https://crates.io/api/v1/crates/xipher/${TAG_VERSION}" >/dev/null 2>&1; then
+          echo "xipher ${TAG_VERSION} already published; skipping"
+        else
+          cargo publish --manifest-path rust/Cargo.toml -p xipher --locked --token "$CARGO_REGISTRY_TOKEN"
+        fi
     - name: Release Container Images
       uses: docker/build-push-action@v7
       with:
@@ -177,6 +502,26 @@ jobs:
         sed -i "s/0\.0\.0/${XIPHER_VERSION}/g" charts/xkms/Chart.yaml
         helm package ./charts/xkms --version ${{ env.XIPHER_VERSION }} --destination .
         helm push ./xkms-${{ env.XIPHER_VERSION }}.tgz oci://ghcr.io/${{ github.repository }}/charts
+
+  major-version-tag:
+    name: Major Version Tag
+    needs: release-packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - name: Update major tag
+      run: |
+        FULL_VER_TAG=${{ github.ref_name }}
+        MAJOR_VER_TAG=$(echo "$FULL_VER_TAG" | grep -oE '^v[0-9]+')
+        git config user.name "${{ github.actor }}"
+        git config user.email "${{ github.actor }}@users.noreply.github.com"
+        git tag -f "$MAJOR_VER_TAG"
+        git push origin "$MAJOR_VER_TAG" --force
 
   publish-pages:
     name: Publish Pages

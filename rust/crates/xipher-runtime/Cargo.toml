@@ -1,0 +1,18 @@
+[package]
+name = "xipher-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+default = ["http"]
+http = ["dep:reqwest"]
+
+[dependencies]
+xipher.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+url.workspace = true
+reqwest = { workspace = true, optional = true }
