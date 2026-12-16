@@ -166,7 +166,7 @@ impl<'a> ChunkSink<'a> {
     fn seal_and_write(&mut self, nonce: &[u8; NONCE_LENGTH], block: &[u8]) -> Result<()> {
         let ct = self
             .cipher
-            .encrypt(XNonce::from_slice(nonce), block)
+            .encrypt(&XNonce::from(*nonce), block)
             .map_err(|_| Error::Message("encryption failed".into()))?;
         self.dst.write_all(&ct)?;
         Ok(())
@@ -373,7 +373,7 @@ impl BlockState {
     ) -> Result<(Vec<u8>, bool)> {
         let (candidates, candidate_count) = self.candidates_for(short_read);
         for (nonce, kind) in candidates.iter().take(candidate_count) {
-            if let Ok(pt) = cipher.decrypt(XNonce::from_slice(nonce), ct) {
+            if let Ok(pt) = cipher.decrypt(&XNonce::from(*nonce), ct) {
                 let last = match *kind {
                     CandidateKind::Middle => {
                         self.counter += 1;
@@ -632,14 +632,14 @@ mod tests {
     /// is opened with the stored nonce.
     fn legacy_decrypt(key: &[u8], ct: &[u8]) -> Vec<u8> {
         assert!(ct.len() > NONCE_LENGTH);
-        let nonce = &ct[..NONCE_LENGTH];
+        let nonce: [u8; NONCE_LENGTH] = ct[..NONCE_LENGTH].try_into().expect("nonce length");
         let compressed = ct[NONCE_LENGTH] == 1;
         let body = &ct[NONCE_LENGTH + 1..];
         let cipher = XChaCha20Poly1305::new_from_slice(key).unwrap();
         let mut plain = Vec::new();
         for block in body.chunks(CT_BLOCK_SIZE) {
             let pt = cipher
-                .decrypt(XNonce::from_slice(nonce), block)
+                .decrypt(&XNonce::from(nonce), block)
                 .expect("pre-v1.32.3 reader failed to decrypt");
             plain.extend_from_slice(&pt);
         }
@@ -663,7 +663,7 @@ mod tests {
         out.extend_from_slice(&nonce);
         out.push(0);
         for block in data.chunks(PT_BLOCK_SIZE) {
-            let ct = cipher.encrypt(XNonce::from_slice(&nonce), block).unwrap();
+            let ct = cipher.encrypt(&XNonce::from(nonce), block).unwrap();
             out.extend_from_slice(&ct);
         }
         out
@@ -684,7 +684,7 @@ mod tests {
             let block = &data[offset..end];
             let last = end == data.len();
             let nonce = build_nonce(&stored[..NONCE_PREFIX_LENGTH], counter, last).unwrap();
-            let ct = cipher.encrypt(XNonce::from_slice(&nonce), block).unwrap();
+            let ct = cipher.encrypt(&XNonce::from(nonce), block).unwrap();
             out.extend_from_slice(&ct);
             counter += 1;
             offset = end;

@@ -27,11 +27,22 @@ jobs:
       with:
         go-version: 'stable'
     - name: Set up Rust
-      uses: dtolnay/rust-toolchain@stable
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
     - name: Cache Rust
-      uses: Swatinem/rust-cache@v2
+      uses: actions/cache@v6
       with:
-        workspaces: rust
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/src
+          ~/.cargo/git/db
+          rust/target
+        key: ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-${{ hashFiles('rust/Cargo.toml', 'rust/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-
     - name: Run Go library tests
       run: go test -v ./...
     - name: Run Rust tests
@@ -88,18 +99,31 @@ jobs:
         echo "XIPHER_FULL_COMMIT=${GITHUB_SHA}" >> "$GITHUB_ENV"
         echo "XIPHER_RELEASE_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
     - name: Set up Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        targets: ${{ matrix.target }}
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+        rustup target add "${{ matrix.target }}"
     - name: Cache Rust
-      uses: Swatinem/rust-cache@v2
+      uses: actions/cache@v6
       with:
-        workspaces: rust
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/src
+          ~/.cargo/git/db
+          rust/target
+        key: ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-${{ hashFiles('rust/Cargo.toml', 'rust/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-
     - name: Set up Zig
       if: matrix.cross == 'zig'
-      uses: goto-bus-stop/setup-zig@v2
-      with:
-        version: 0.13.0
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/zig"
+        "$RUNNER_TEMP/zig/bin/python" -m pip install --disable-pip-version-check ziglang==0.17.1
+        echo "CARGO_ZIGBUILD_PYTHON_PATH=$RUNNER_TEMP/zig/bin/python" >> "$GITHUB_ENV"
+        "$RUNNER_TEMP/zig/bin/python" -m ziglang version
     - name: Build CLI (cross via zigbuild)
       if: matrix.cross == 'zig'
       run: |
@@ -156,13 +180,23 @@ jobs:
         echo "XIPHER_FULL_COMMIT=${GITHUB_SHA}" >> "$GITHUB_ENV"
         echo "XIPHER_RELEASE_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
     - name: Set up Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        targets: wasm32-unknown-unknown
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+        rustup target add wasm32-unknown-unknown
     - name: Cache Rust
-      uses: Swatinem/rust-cache@v2
+      uses: actions/cache@v6
       with:
-        workspaces: rust
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/src
+          ~/.cargo/git/db
+          rust/target
+        key: ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-${{ hashFiles('rust/Cargo.toml', 'rust/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-
     - name: Install wasm-bindgen and binaryen
       run: |
         sudo apt-get update && sudo apt-get install -y binaryen
@@ -228,18 +262,31 @@ jobs:
         echo "XIPHER_FULL_COMMIT=${GITHUB_SHA}" >> "$GITHUB_ENV"
         echo "XIPHER_RELEASE_URL=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
     - name: Set up Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        targets: ${{ matrix.target }}
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+        rustup target add "${{ matrix.target }}"
     - name: Cache Rust
-      uses: Swatinem/rust-cache@v2
+      uses: actions/cache@v6
       with:
-        workspaces: rust
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/src
+          ~/.cargo/git/db
+          rust/target
+        key: ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-${{ hashFiles('rust/Cargo.toml', 'rust/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-
     - name: Set up Zig
       if: matrix.cross == 'zig'
-      uses: goto-bus-stop/setup-zig@v2
-      with:
-        version: 0.13.0
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/zig"
+        "$RUNNER_TEMP/zig/bin/python" -m pip install --disable-pip-version-check ziglang==0.17.1
+        echo "CARGO_ZIGBUILD_PYTHON_PATH=$RUNNER_TEMP/zig/bin/python" >> "$GITHUB_ENV"
+        "$RUNNER_TEMP/zig/bin/python" -m ziglang version
     - name: Build shared library (zigbuild)
       if: matrix.cross == 'zig'
       run: |
@@ -318,7 +365,10 @@ jobs:
       with:
         go-version: 'stable'
     - name: Set up Rust
-      uses: dtolnay/rust-toolchain@stable
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
     - name: Login to GHCR
       uses: docker/login-action@v4
       with:
@@ -443,6 +493,7 @@ jobs:
           version "${XIPHER_VERSION}"
           sha256 arm:   "${ARM_SHA}",
                  intel: "${INTEL_SHA}"
+          arch arm: "arm64", intel: "amd64"
           url "https://github.com/shibme/xipher/releases/download/v#{version}/xipher_darwin_#{arch}.zip"
           name "Xipher"
           desc "Xipher is a curated collection of cryptographic primitives put together to perform key/password based asymmetric encryption."

@@ -36,14 +36,24 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v7
     - name: Set up Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        components: rustfmt, clippy
-        targets: wasm32-unknown-unknown
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+        rustup component add rustfmt clippy
+        rustup target add wasm32-unknown-unknown
     - name: Cache Rust
-      uses: Swatinem/rust-cache@v2
+      uses: actions/cache@v6
       with:
-        workspaces: rust
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/src
+          ~/.cargo/git/db
+          rust/target
+        key: ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-${{ hashFiles('rust/Cargo.toml', 'rust/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-
     - name: Rust format check
       run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
     - name: Rust tests
@@ -75,11 +85,22 @@ jobs:
       with:
         go-version: 'stable'
     - name: Set up Rust
-      uses: dtolnay/rust-toolchain@stable
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
     - name: Cache Rust
-      uses: Swatinem/rust-cache@v2
+      uses: actions/cache@v6
       with:
-        workspaces: rust
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/src
+          ~/.cargo/git/db
+          rust/target
+        key: ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-${{ hashFiles('rust/Cargo.toml', 'rust/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-${{ matrix.target || 'host' }}-${{ github.job }}-
     - name: Build Go library
       run: go build ./...
     - name: Build Rust workspace
