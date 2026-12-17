@@ -63,13 +63,50 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
     - name: Ensure GitHub release exists
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         set -euo pipefail
+        NOTES_FILE="$RUNNER_TEMP/xipher-release-notes.md"
+        python3 - "$GITHUB_REF_NAME" "$NOTES_FILE" <<'PY'
+        import re
+        import subprocess
+        import sys
+
+        tag, output_path = sys.argv[1:3]
+        try:
+            previous = subprocess.check_output(
+                ["git", "describe", "--tags", "--abbrev=0", f"{tag}^"],
+                text=True,
+            ).strip()
+            revision_range = f"{previous}..{tag}"
+        except subprocess.CalledProcessError:
+            revision_range = tag
+
+        raw = subprocess.check_output(
+            ["git", "log", "--format=%H%x00%s", revision_range],
+            text=True,
+        )
+        commits = []
+        for line in raw.splitlines():
+            if not line:
+                continue
+            sha, subject = line.split("\x00", 1)
+            if re.match(r"^(docs|test):", subject):
+                continue
+            commits.append((subject, sha))
+        commits.sort(key=lambda item: item[0])
+
+        lines = ["## Changelog"]
+        lines.extend(f"* {sha} {subject}" for subject, sha in commits)
+        with open(output_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        PY
         if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "Xipher ${GITHUB_REF_NAME}"
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$NOTES_FILE"
         fi
 
   release-binaries:
