@@ -1,11 +1,11 @@
-use crate::asx;
 use crate::base32;
+use crate::crypto::asx;
+use crate::crypto::xcp;
 use crate::error::{Error, Result};
 use crate::kdf::{
     DEFAULT_KDF_ITERATIONS, DEFAULT_KDF_MEMORY, DEFAULT_KDF_THREADS, KDF_SPEC_LENGTH, KdfSpec,
     SECRET_KEY_BASE_LENGTH, validate_kdf_params,
 };
-use crate::xcp;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
 use zeroize::Zeroizing;
@@ -149,7 +149,7 @@ impl SecretKey {
     /// the KDF spec embedded in the ciphertext, derives once, and caches derived
     /// keys per spec (bounded LRU) for reuse.
     pub fn new_for_password(password: &[u8]) -> Result<Self> {
-        Self::new_for_password_and_spec(
+        Self::new_for_password_with_params(
             password,
             DEFAULT_KDF_ITERATIONS,
             DEFAULT_KDF_MEMORY,
@@ -164,7 +164,7 @@ impl SecretKey {
     /// for encryption or public-key derivation. Decryption never creates a salt
     /// for this key; it derives from the ciphertext's embedded KDF spec and
     /// caches the result per spec.
-    pub fn new_for_password_and_spec(
+    pub fn new_for_password_with_params(
         password: &[u8],
         iterations: u8,
         memory: u8,
@@ -243,7 +243,10 @@ impl SecretKey {
         Ok(out)
     }
 
-    pub fn to_string(&self) -> Result<String> {
+    /// Encode this secret key as an `XSK_...` string.
+    ///
+    /// Fails for password-based keys, which cannot be serialized.
+    pub fn try_to_string(&self) -> Result<String> {
         Ok(format!(
             "{}{}",
             SECRET_KEY_PREFIX,
@@ -301,7 +304,8 @@ impl PublicKey {
         Ok(out)
     }
 
-    pub fn to_string(&self) -> Result<String> {
+    /// Encode this public key as an `XPK_...` string.
+    pub fn try_to_string(&self) -> Result<String> {
         Ok(format!(
             "{}{}",
             PUBLIC_KEY_PREFIX,
@@ -524,7 +528,7 @@ mod tests {
     use std::sync::Barrier;
 
     fn fast_password_key(password: &[u8]) -> SecretKey {
-        SecretKey::new_for_password_and_spec(password, 1, 1, 1).unwrap()
+        SecretKey::new_for_password_with_params(password, 1, 1, 1).unwrap()
     }
 
     fn derivation_count(sk: &SecretKey) -> usize {

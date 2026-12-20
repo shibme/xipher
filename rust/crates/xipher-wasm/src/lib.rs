@@ -56,7 +56,7 @@ fn bytes_to_js(bytes: &[u8]) -> JsValue {
 pub fn xipher_new_secret_key() -> JsValue {
     result_string(
         SecretKey::new()
-            .and_then(|k| k.to_string())
+            .and_then(|k| k.try_to_string())
             .map_err(|e| e.to_string()),
     )
 }
@@ -73,7 +73,7 @@ pub fn xipher_secret_key_from_seed(seed: JsValue) -> JsValue {
     seed_arr.copy_from_slice(&bytes);
     result_string(
         SecretKey::from_seed(seed_arr)
-            .and_then(|k| k.to_string())
+            .and_then(|k| k.try_to_string())
             .map_err(|e| e.to_string()),
     )
 }

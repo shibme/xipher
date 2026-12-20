@@ -1,6 +1,6 @@
-use crate::asx;
+use crate::crypto::asx;
+use crate::crypto::hyb;
 use crate::error::{Error, Result};
-use crate::hyb;
 use crate::kdf::{KDF_SPEC_LENGTH, KdfSpec};
 use crate::keys::{
     CT_KEY_ASYMMETRIC, CT_KEY_SYMMETRIC, CT_PWD_ASYMMETRIC, CT_PWD_SYMMETRIC, SecretKey,

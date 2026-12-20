@@ -37,12 +37,6 @@ impl Drop for PrivateKey {
 }
 
 impl PrivateKey {
-    pub fn new() -> Result<Self> {
-        let mut seed = [0u8; PRIVATE_KEY_LENGTH];
-        getrandom::fill(&mut seed).map_err(|e| Error::Message(format!("random: {e}")))?;
-        Ok(Self { seed })
-    }
-
     pub fn new_for_seed(key_seed: &[u8]) -> Result<Self> {
         if key_seed.len() != PRIVATE_KEY_LENGTH {
             return Err(Error::Message(format!(
@@ -52,10 +46,6 @@ impl PrivateKey {
         let mut seed = [0u8; PRIVATE_KEY_LENGTH];
         seed.copy_from_slice(key_seed);
         Ok(Self { seed })
-    }
-
-    pub fn bytes(&self) -> &[u8] {
-        &self.seed
     }
 
     pub fn decapsulation_key(&self) -> Result<Dk> {

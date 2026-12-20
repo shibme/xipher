@@ -70,7 +70,7 @@ pub fn build_credential(
     }
     if cfg.key {
         let sk = secret_key_from_seed(seed)?;
-        cred.key = sk.to_string().map_err(|e| e.to_string())?;
+        cred.key = sk.try_to_string().map_err(|e| e.to_string())?;
     }
     Ok(cred)
 }

@@ -41,15 +41,6 @@ impl SymmetricCipher {
         Ok(Self { key: k })
     }
 
-    pub fn encrypting_writer<'a, W: Write + 'a>(
-        &self,
-        dst: W,
-        compress: bool,
-        encode: bool,
-    ) -> Result<EncryptingWriter<'a>> {
-        encrypt_with_prefix(&self.key, dst, &[], compress, encode)
-    }
-
     pub fn decrypting_reader<'a>(&self, src: Box<dyn Read + 'a>) -> Result<Box<dyn Read + 'a>> {
         decrypt_reader_with_key(&self.key, src)
     }
@@ -269,15 +260,6 @@ pub fn encrypt_with_prefix<'a, W: Write + 'a>(
         inner,
         finished: false,
     })
-}
-
-pub fn new_encrypting_writer<'a, W: Write + 'a>(
-    key: &[u8],
-    dst: W,
-    compress: bool,
-    encode: bool,
-) -> Result<EncryptingWriter<'a>> {
-    encrypt_with_prefix(key, dst, &[], compress, encode)
 }
 
 pub fn build_nonce(prefix: &[u8], counter: u64, last: bool) -> Result<[u8; NONCE_LENGTH]> {
@@ -610,10 +592,9 @@ mod tests {
     }
 
     fn encrypt_raw(key: &[u8], data: &[u8], compress: bool) -> Vec<u8> {
-        let cipher = SymmetricCipher::new(key).unwrap();
         let mut out = Vec::new();
         {
-            let mut writer = cipher.encrypting_writer(&mut out, compress, false).unwrap();
+            let mut writer = encrypt_with_prefix(key, &mut out, &[], compress, false).unwrap();
             writer.write_all(data).unwrap();
             writer.finish().unwrap();
         }

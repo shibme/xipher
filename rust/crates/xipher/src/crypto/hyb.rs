@@ -1,7 +1,7 @@
-use crate::ecc;
+use crate::crypto::ecc;
+use crate::crypto::kyb;
+use crate::crypto::xcp;
 use crate::error::{Error, Result};
-use crate::kyb;
-use crate::xcp;
 use hkdf::Hkdf;
 use sha2::Sha256;
 use zeroize::Zeroizing;
@@ -116,18 +116,4 @@ pub(crate) fn decrypt_key_material(
     let kyb_ss = priv_key.kyb_priv.decapsulate(kyb_ct)?;
     let ecc_pub = priv_key.ecc_priv.public_key();
     derive_key(&ecc_ss, &kyb_ss, ecc_eph, ecc_pub.bytes(), kyb_ct)
-}
-
-/// Decrypt a hybrid record whose algo byte has already been consumed.
-pub fn decrypting_reader<'a>(
-    priv_key: &PrivateKey,
-    mut src: Box<dyn std::io::Read + 'a>,
-) -> Result<Box<dyn std::io::Read + 'a>> {
-    let mut eph = [0u8; ecc::KEY_LENGTH];
-    xcp::read_exact_map(&mut *src, &mut eph)?;
-    let mut ct = vec![0u8; kyb::CIPHERTEXT_LENGTH];
-    xcp::read_exact_map(&mut *src, &mut ct)?;
-    let key = decrypt_key_material(priv_key, &eph, &ct)?;
-    let cipher = xcp::SymmetricCipher::new(&key)?;
-    cipher.decrypting_reader(src)
 }

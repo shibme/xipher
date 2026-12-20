@@ -30,7 +30,7 @@ pub(crate) fn keygen_inner(args: KeygenArgs, json_format: bool) -> Result<(), St
     let mut result_map = Map::new();
     let secret = if args.auto {
         let sk = xipher::SecretKey::new().map_err(|e| e.to_string())?;
-        let secret = sk.to_string().map_err(|e| e.to_string())?;
+        let secret = sk.try_to_string().map_err(|e| e.to_string())?;
         if json_format {
             result_map.insert("secretKey".into(), Value::String(secret.clone()));
         } else {

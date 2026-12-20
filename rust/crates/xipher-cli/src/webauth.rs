@@ -24,7 +24,7 @@ pub(crate) fn get_secret_key_from_web_auth(base_url: &str) -> Result<String, Str
     let base_url = base_url.trim_end_matches('/');
     let sk = xipher::SecretKey::new().map_err(|e| format!("generating ephemeral key: {e}"))?;
     let ephemeral_secret = sk
-        .to_string()
+        .try_to_string()
         .map_err(|e| format!("encoding ephemeral key: {e}"))?;
     let (ephemeral_pub_key, _) = rt::get_public_key(&ephemeral_secret, false)
         .map_err(|e| format!("deriving ephemeral public key: {e}"))?;

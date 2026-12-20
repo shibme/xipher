@@ -26,7 +26,7 @@ mod tests {
     fn sanitise_fragment_and_query() {
         let pk = {
             let sk = SecretKey::new().unwrap();
-            sk.public_key(false).unwrap().to_string().unwrap()
+            sk.public_key(false).unwrap().try_to_string().unwrap()
         };
         assert_eq!(
             get_sanitised_value(
@@ -48,7 +48,7 @@ mod tests {
     #[test]
     fn encrypt_decrypt_helpers() {
         let sk = SecretKey::new().unwrap();
-        let s = sk.to_string().unwrap();
+        let s = sk.try_to_string().unwrap();
         let (ct, url) = encrypt_data(&s, b"hello", true).unwrap();
         assert!(url.starts_with("https://xipher.org/#XCT_"));
         assert_eq!(decrypt_data(&s, &ct).unwrap(), b"hello");

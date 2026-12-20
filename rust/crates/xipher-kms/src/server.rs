@@ -895,7 +895,7 @@ fn serve_public_key(
             );
         }
     };
-    let pk_str = match pk.to_string() {
+    let pk_str = match pk.try_to_string() {
         Ok(k) => k,
         Err(_) => {
             return with_headers(

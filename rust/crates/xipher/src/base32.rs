@@ -1,5 +1,5 @@
 use crate::error::{Error, Result};
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 
 const ALPHABET: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -198,44 +198,6 @@ impl StreamDecoder {
             out.push(((acc >> (i * 8)) & 0xff) as u8);
         }
         Ok(())
-    }
-}
-
-/// Streaming base32 writer.
-pub struct Base32Writer<W: Write> {
-    inner: W,
-    encoder: StreamEncoder,
-}
-
-impl<W: Write> Base32Writer<W> {
-    pub fn new(inner: W) -> Self {
-        Self {
-            inner,
-            encoder: StreamEncoder::new(),
-        }
-    }
-    pub fn finish(mut self) -> io::Result<W> {
-        let mut out = Vec::new();
-        self.encoder.finish(&mut out);
-        if !out.is_empty() {
-            self.inner.write_all(&out)?;
-        }
-        self.inner.flush()?;
-        Ok(self.inner)
-    }
-}
-
-impl<W: Write> Write for Base32Writer<W> {
-    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        let mut out = Vec::with_capacity((data.len() * 8).div_ceil(5));
-        self.encoder.push(data, &mut out);
-        if !out.is_empty() {
-            self.inner.write_all(&out)?;
-        }
-        Ok(data.len())
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        self.inner.flush()
     }
 }
 

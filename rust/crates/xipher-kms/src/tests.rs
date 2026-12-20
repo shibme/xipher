@@ -66,7 +66,7 @@ async fn derive_seed_deterministic() {
     let e = derive_seed(&master, "other-provider", ENTITY_USER, "alice@example.com").unwrap();
     assert_ne!(a, e);
     let sk = secret_key_from_seed(&a).unwrap();
-    assert!(sk.to_string().is_ok());
+    assert!(sk.try_to_string().is_ok());
 }
 
 #[test]

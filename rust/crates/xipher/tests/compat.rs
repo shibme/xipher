@@ -34,15 +34,18 @@ fn go_vectors_core() {
     let mut seed = [0u8; 64];
     seed.copy_from_slice(&seed_vec);
     let sk = SecretKey::from_seed(seed).unwrap();
-    assert_eq!(sk.to_string().unwrap(), v["secretKey"].as_str().unwrap());
+    assert_eq!(
+        sk.try_to_string().unwrap(),
+        v["secretKey"].as_str().unwrap()
+    );
     let pk_ecc = sk.public_key(false).unwrap();
     assert_eq!(
-        pk_ecc.to_string().unwrap(),
+        pk_ecc.try_to_string().unwrap(),
         v["publicKeyEcc"].as_str().unwrap()
     );
     let pk_hyb = sk.public_key(true).unwrap();
     assert_eq!(
-        pk_hyb.to_string().unwrap(),
+        pk_hyb.try_to_string().unwrap(),
         v["publicKeyHybrid"].as_str().unwrap()
     );
 
@@ -179,7 +182,7 @@ fn wrong_key_and_tamper_fail() {
 #[test]
 fn symmetric_key_string_roundtrip() {
     let sk = SecretKey::new().unwrap();
-    let s = sk.to_string().unwrap();
+    let s = sk.try_to_string().unwrap();
     assert!(SecretKey::is_secret_key_str(&s));
     let parsed = SecretKey::parse_secret_key_str(&s).unwrap();
     let ct = parsed.encrypt(b"hi", true, true).unwrap();
@@ -187,7 +190,7 @@ fn symmetric_key_string_roundtrip() {
     assert!(sk.bytes().is_ok());
     let pwd = SecretKey::new_for_password(b"Password1!").unwrap();
     assert!(pwd.bytes().is_err());
-    assert!(pwd.to_string().is_err());
+    assert!(pwd.try_to_string().is_err());
 }
 
 fn decrypt_chunked(sk: &SecretKey, ct: &[u8], chunk_sizes: &[usize]) -> Vec<u8> {

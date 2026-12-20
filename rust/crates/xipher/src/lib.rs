@@ -1,16 +1,16 @@
 //! Xipher: key/password-based asymmetric encryption with post-quantum
 //! (hybrid X25519 + ML-KEM-1024) cryptography.
 
-pub mod base32;
+mod base32;
 mod buffer;
-pub mod crypto;
+mod crypto;
 mod decrypt;
 mod error;
-pub mod kdf;
-pub mod keys;
+mod kdf;
+mod keys;
 mod stream;
-pub use crypto::{asx, ecc, hyb, kyb, xcp};
 
+pub use crypto::xcp::EncryptingWriter;
 pub use error::{Error, Result};
 pub use keys::{CT_PREFIX, PUBLIC_KEY_PREFIX, PublicKey, SECRET_KEY_PREFIX, SecretKey, is_ct_str};
 pub use stream::Decryptor;

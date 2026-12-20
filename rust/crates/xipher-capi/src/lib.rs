@@ -97,7 +97,7 @@ pub unsafe extern "C" fn XipherNewSecretKey(
 ) {
     let result = catch_unwind(AssertUnwindSafe(|| -> FfiResult {
         xipher::SecretKey::new()
-            .and_then(|sk| sk.to_string())
+            .and_then(|sk| sk.try_to_string())
             .map_err(|e| e.to_string())
     }));
     unsafe {

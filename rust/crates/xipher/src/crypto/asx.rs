@@ -1,10 +1,8 @@
-use crate::ecc;
+use crate::crypto::ecc;
+use crate::crypto::hyb;
+use crate::crypto::kyb;
 use crate::error::{Error, Result};
-use crate::hyb;
-use crate::kyb;
-use crate::xcp;
 use sha2::{Digest, Sha256};
-use std::io::Read;
 use zeroize::Zeroize;
 
 pub const PRIVATE_KEY_LENGTH: usize = kyb::PRIVATE_KEY_LENGTH;
@@ -32,12 +30,6 @@ impl Drop for PrivateKey {
 }
 
 impl PrivateKey {
-    pub fn new() -> Result<Self> {
-        let mut key = [0u8; PRIVATE_KEY_LENGTH];
-        getrandom::fill(&mut key).map_err(|e| Error::Message(format!("random: {e}")))?;
-        Ok(Self { key })
-    }
-
     pub fn parse(key: &[u8]) -> Result<Self> {
         if key.len() != PRIVATE_KEY_LENGTH {
             return Err(Error::Message(format!(
@@ -47,10 +39,6 @@ impl PrivateKey {
         let mut k = [0u8; PRIVATE_KEY_LENGTH];
         k.copy_from_slice(key);
         Ok(Self { key: k })
-    }
-
-    pub fn bytes(&self) -> &[u8] {
-        &self.key
     }
 
     pub(crate) fn ecc_priv(&self) -> Result<ecc::PrivateKey> {
@@ -82,35 +70,6 @@ impl PrivateKey {
                 Ok(PublicKey::Hybrid(hyb::PublicKey::new(ep, kp)))
             }
             _ => unreachable!(),
-        }
-    }
-
-    /// Decrypt an asx record. The leading algorithm byte is consumed here.
-    pub fn decrypting_reader<'a>(&self, mut src: Box<dyn Read + 'a>) -> Result<Box<dyn Read + 'a>> {
-        let mut algo = [0u8; 1];
-        xcp::read_exact_map(&mut *src, &mut algo)?;
-        match algo[0] {
-            ALGO_ECC => {
-                let priv_key = self.ecc_priv()?;
-                let mut eph = [0u8; ecc::KEY_LENGTH];
-                xcp::read_exact_map(&mut *src, &mut eph)?;
-                let shared = priv_key.decapsulate(&eph)?;
-                let cipher = xcp::SymmetricCipher::new(&shared)?;
-                cipher.decrypting_reader(src)
-            }
-            ALGO_KYBER => {
-                let priv_key = self.kyb_priv()?;
-                let mut ct = vec![0u8; kyb::CIPHERTEXT_LENGTH];
-                xcp::read_exact_map(&mut *src, &mut ct)?;
-                let shared = priv_key.decapsulate(&ct)?;
-                let cipher = xcp::SymmetricCipher::new(&shared)?;
-                cipher.decrypting_reader(src)
-            }
-            ALGO_HYBRID => {
-                let priv_key = self.hyb_priv()?;
-                hyb::decrypting_reader(&priv_key, src)
-            }
-            _ => Err(Error::Message("invalid algorithm".into())),
         }
     }
 }

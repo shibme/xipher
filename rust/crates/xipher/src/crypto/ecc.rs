@@ -19,7 +19,6 @@ fn random_32() -> Result<[u8; KEY_LENGTH]> {
     getrandom::fill(&mut b).map_err(|e| Error::Message(format!("random: {e}")))?;
     Ok(b)
 }
-
 impl Drop for PrivateKey {
     fn drop(&mut self) {
         self.key.zeroize();
@@ -27,10 +26,6 @@ impl Drop for PrivateKey {
 }
 
 impl PrivateKey {
-    pub fn new() -> Result<Self> {
-        Ok(Self { key: random_32()? })
-    }
-
     pub fn parse(key: &[u8]) -> Result<Self> {
         if key.len() != KEY_LENGTH {
             return Err(Error::Message(format!(
@@ -40,10 +35,6 @@ impl PrivateKey {
         let mut k = [0u8; KEY_LENGTH];
         k.copy_from_slice(key);
         Ok(Self { key: k })
-    }
-
-    pub fn bytes(&self) -> &[u8] {
-        &self.key
     }
 
     pub fn public_key(&self) -> PublicKey {

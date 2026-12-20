@@ -1,6 +1,6 @@
 use crate::error::{Error, Result};
 use std::io::{self, Read, Write};
-use xipher::xcp::EncryptingWriter;
+use xipher::EncryptingWriter;
 use xipher::{PublicKey, SecretKey, is_ct_str};
 
 pub const URL_MAX_LENGTH: usize = 65536;
@@ -62,7 +62,7 @@ pub fn secret_key_from_secret(secret_key_or_pwd: &str) -> Result<SecretKey> {
 pub fn get_public_key(secret_key_or_pwd: &str, quantum_safe: bool) -> Result<(String, String)> {
     let sk = secret_key_from_secret(secret_key_or_pwd)?;
     let pk = sk.public_key(quantum_safe)?;
-    let pk_str = pk.to_string()?;
+    let pk_str = pk.try_to_string()?;
     let mut url = format!("{XIPHER_WEB_URL}#{pk_str}");
     if url.len() > URL_MAX_LENGTH {
         url.clear();

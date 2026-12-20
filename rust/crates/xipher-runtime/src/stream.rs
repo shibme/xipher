@@ -2,7 +2,7 @@ use crate::error::{Error, Result};
 use crate::keys::{new_encrypting_writer, secret_key_from_secret};
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
-use xipher::xcp::EncryptingWriter;
+use xipher::EncryptingWriter;
 
 #[derive(Clone)]
 pub struct SharedBuffer {

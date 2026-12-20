@@ -1,9 +1,9 @@
 use crate::base32::StreamDecoder;
 use crate::buffer::ByteBuffer;
+use crate::crypto::xcp::{BlockState, CT_BLOCK_SIZE, KEY_LENGTH, NONCE_LENGTH, ReadFormat};
 use crate::decrypt::{HeaderProgress, parse_decrypt_header};
 use crate::error::{Error, Result};
 use crate::keys::SecretKey;
-use crate::xcp::{BlockState, CT_BLOCK_SIZE, KEY_LENGTH, NONCE_LENGTH, ReadFormat};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305};
 use flate2::{Decompress, FlushDecompress, Status};
 use std::io;
