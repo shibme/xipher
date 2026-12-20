@@ -3,10 +3,11 @@ use crate::base32;
 use crate::error::{Error, Result};
 use crate::kdf::{
     DEFAULT_KDF_ITERATIONS, DEFAULT_KDF_MEMORY, DEFAULT_KDF_THREADS, KDF_SPEC_LENGTH, KdfSpec,
-    SECRET_KEY_BASE_LENGTH,
+    SECRET_KEY_BASE_LENGTH, validate_kdf_params,
 };
 use crate::xcp;
 use sha2::{Digest, Sha256};
+use std::sync::{Arc, Mutex};
 use zeroize::Zeroizing;
 
 pub const PUBLIC_KEY_PREFIX: &str = "XPK_";
@@ -24,13 +25,75 @@ pub(crate) const KEY_VERSION: u8 = 0;
 pub(crate) const SECRET_KEY_LENGTH: usize = SECRET_KEY_BASE_LENGTH + 2;
 pub(crate) const PUBLIC_KEY_MIN_LENGTH: usize = asx::MIN_PUBLIC_KEY_LENGTH + 1;
 
+const MAX_KDF_SPEC_CACHE_ENTRIES: usize = 16;
+
 #[derive(Clone)]
 pub struct SecretKey {
     pub(crate) version: u8,
     pub(crate) key_type: u8,
-    pub(crate) password: Option<Zeroizing<Vec<u8>>>,
-    pub(crate) spec: Option<KdfSpec>,
+    /// Direct key material. Empty for password-based keys.
     pub(crate) key: Zeroizing<Vec<u8>>,
+    /// Lazily initialized password state and per-spec derived-key cache.
+    password_state: Option<Arc<Mutex<PasswordState>>>,
+}
+
+struct PasswordState {
+    password: Zeroizing<Vec<u8>>,
+    iterations: u8,
+    memory: u8,
+    threads: u8,
+    encryption_spec: Option<KdfSpec>,
+    spec_cache: Vec<(KdfSpec, Zeroizing<Vec<u8>>)>,
+    #[cfg(test)]
+    derivation_count: usize,
+}
+
+impl PasswordState {
+    fn new(password: &[u8], iterations: u8, memory: u8, threads: u8) -> Self {
+        Self {
+            password: Zeroizing::new(password.to_vec()),
+            iterations,
+            memory,
+            threads,
+            encryption_spec: None,
+            spec_cache: Vec::new(),
+            #[cfg(test)]
+            derivation_count: 0,
+        }
+    }
+
+    fn key_for_spec_locked(&mut self, spec: &KdfSpec) -> Result<Zeroizing<Vec<u8>>> {
+        if let Some(pos) = self
+            .spec_cache
+            .iter()
+            .position(|(cached_spec, _)| cached_spec == spec)
+        {
+            let entry = self.spec_cache.remove(pos);
+            let key = entry.1.clone();
+            self.spec_cache.push(entry);
+            return Ok(key);
+        }
+        let derived = spec.derive_key(&self.password)?;
+        let key = Zeroizing::new(derived.to_vec());
+        #[cfg(test)]
+        {
+            self.derivation_count += 1;
+        }
+        if self.spec_cache.len() >= MAX_KDF_SPEC_CACHE_ENTRIES {
+            self.spec_cache.remove(0);
+        }
+        self.spec_cache.push((spec.clone(), key.clone()));
+        Ok(key)
+    }
+
+    fn encryption_spec_and_key(&mut self) -> Result<(KdfSpec, Zeroizing<Vec<u8>>)> {
+        if self.encryption_spec.is_none() {
+            self.encryption_spec = Some(KdfSpec::new(self.iterations, self.memory, self.threads)?);
+        }
+        let spec = self.encryption_spec.clone().ok_or(Error::InvalidKdfSpec)?;
+        let key = self.key_for_spec_locked(&spec)?;
+        Ok((spec, key))
+    }
 }
 
 pub struct PublicKey {
@@ -79,6 +142,12 @@ pub(crate) fn symmetric_key_for(key: &[u8]) -> Result<[u8; 32]> {
 }
 
 impl SecretKey {
+    /// Create a password-based secret key with the default Argon2id parameters.
+    ///
+    /// Construction is lazy: no salt is generated and no key is derived until
+    /// the key is used for encryption or public-key derivation. Decryption uses
+    /// the KDF spec embedded in the ciphertext, derives once, and caches derived
+    /// keys per spec (bounded LRU) for reuse.
     pub fn new_for_password(password: &[u8]) -> Result<Self> {
         Self::new_for_password_and_spec(
             password,
@@ -88,27 +157,30 @@ impl SecretKey {
         )
     }
 
+    /// Create a password-based secret key with custom Argon2id parameters.
+    ///
+    /// The parameters are validated immediately, but salt generation and key
+    /// derivation are lazy: the salt is created only when this key is first used
+    /// for encryption or public-key derivation. Decryption never creates a salt
+    /// for this key; it derives from the ciphertext's embedded KDF spec and
+    /// caches the result per spec.
     pub fn new_for_password_and_spec(
         password: &[u8],
         iterations: u8,
         memory: u8,
         threads: u8,
     ) -> Result<Self> {
-        let spec = KdfSpec::new(iterations, memory, threads)?;
-        Self::new_for_pwd_and_spec(password, spec)
-    }
-
-    fn new_for_pwd_and_spec(password: &[u8], spec: KdfSpec) -> Result<Self> {
+        validate_kdf_params(iterations, memory, threads)?;
         if password.is_empty() {
             return Err(Error::InvalidPassword);
         }
-        let key = spec.derive_key(password)?;
         Ok(Self {
             version: KEY_VERSION,
             key_type: KEY_TYPE_PWD,
-            password: Some(Zeroizing::new(password.to_vec())),
-            spec: Some(spec),
-            key: Zeroizing::new(key.to_vec()),
+            key: Zeroizing::new(Vec::new()),
+            password_state: Some(Arc::new(Mutex::new(PasswordState::new(
+                password, iterations, memory, threads,
+            )))),
         })
     }
 
@@ -122,9 +194,8 @@ impl SecretKey {
         Ok(Self {
             version: KEY_VERSION,
             key_type: KEY_TYPE_DIRECT,
-            password: None,
-            spec: None,
             key: Zeroizing::new(seed.to_vec()),
+            password_state: None,
         })
     }
 
@@ -140,9 +211,8 @@ impl SecretKey {
         Ok(Self {
             version: key[0],
             key_type: KEY_TYPE_DIRECT,
-            password: None,
-            spec: None,
             key: Zeroizing::new(seed.to_vec()),
+            password_state: None,
         })
     }
 
@@ -182,7 +252,13 @@ impl SecretKey {
     }
 
     pub fn public_key(&self, pq: bool) -> Result<PublicKey> {
-        let asx_priv = asx::PrivateKey::parse(&self.key)?;
+        let (spec, key) = if is_pwd_based(self.key_type) {
+            let (spec, key) = self.with_password_state(|state| state.encryption_spec_and_key())?;
+            (Some(spec), key)
+        } else {
+            (None, self.key.clone())
+        };
+        let asx_priv = asx::PrivateKey::parse(&key)?;
         let asx_pub = if pq {
             asx_priv.public_key_hybrid()?
         } else {
@@ -192,13 +268,19 @@ impl SecretKey {
             version: self.version,
             key_type: self.key_type,
             public_key: asx_pub,
-            spec: self.spec.clone(),
+            spec,
         })
     }
 
+    fn with_password_state<T>(&self, f: impl FnOnce(&mut PasswordState) -> Result<T>) -> Result<T> {
+        let state = self.password_state.as_ref().ok_or(Error::InvalidKdfSpec)?;
+        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+        f(&mut guard)
+    }
+
     pub(crate) fn key_for_spec(&self, spec: &KdfSpec) -> Result<Zeroizing<Vec<u8>>> {
-        if let Some(password) = &self.password {
-            Ok(Zeroizing::new(spec.derive_key(password)?.to_vec()))
+        if self.password_state.is_some() {
+            self.with_password_state(|state| state.key_for_spec_locked(spec))
         } else {
             Ok(self.key.clone())
         }
@@ -301,15 +383,17 @@ impl SecretKey {
         encode: bool,
     ) -> Result<xcp::EncryptingWriter<'a>> {
         let mut prefix = Vec::new();
-        if is_pwd_based(self.key_type) {
+        let key = if is_pwd_based(self.key_type) {
+            let (spec, key) = self.with_password_state(|state| state.encryption_spec_and_key())?;
             prefix.push(CT_PWD_SYMMETRIC);
-            let spec = self.spec.as_ref().ok_or(Error::InvalidKdfSpec)?;
             prefix.extend_from_slice(&spec.to_bytes());
+            key
         } else {
             prefix.push(CT_KEY_SYMMETRIC);
-        }
-        let key = symmetric_key_for(&self.key)?;
-        xcp::encrypt_with_prefix(&key, dst, &prefix, compress, encode)
+            self.key.clone()
+        };
+        let symm_key = symmetric_key_for(&key)?;
+        xcp::encrypt_with_prefix(&symm_key, dst, &prefix, compress, encode)
     }
 
     pub fn decrypt(&self, ciphertext: &[u8]) -> Result<Vec<u8>> {
@@ -431,5 +515,154 @@ impl<R: std::io::Read> std::io::Read for PrefixReader<R> {
             return Ok(n);
         }
         self.inner.read(buf)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Barrier;
+
+    fn fast_password_key(password: &[u8]) -> SecretKey {
+        SecretKey::new_for_password_and_spec(password, 1, 1, 1).unwrap()
+    }
+
+    fn derivation_count(sk: &SecretKey) -> usize {
+        let state = sk.password_state.as_ref().unwrap();
+        let guard = state.lock().unwrap();
+        guard.derivation_count
+    }
+
+    fn cached_spec_count(sk: &SecretKey) -> usize {
+        let state = sk.password_state.as_ref().unwrap();
+        let guard = state.lock().unwrap();
+        guard.spec_cache.len()
+    }
+
+    fn has_encryption_spec(sk: &SecretKey) -> bool {
+        let state = sk.password_state.as_ref().unwrap();
+        let guard = state.lock().unwrap();
+        guard.encryption_spec.is_some()
+    }
+
+    #[test]
+    fn password_decrypt_derives_once_and_does_not_create_salt() {
+        let password = b"single-derivation-password";
+        let msg = b"password encrypted payload";
+        let writer = fast_password_key(password);
+        let ct = writer.encrypt(msg, false, false).unwrap();
+
+        let reader = SecretKey::new_for_password(password).unwrap();
+        assert_eq!(derivation_count(&reader), 0);
+        assert!(!has_encryption_spec(&reader));
+        assert_eq!(cached_spec_count(&reader), 0);
+
+        let pt = reader.decrypt(&ct).unwrap();
+        assert_eq!(pt, msg);
+        assert_eq!(derivation_count(&reader), 1);
+        assert!(!has_encryption_spec(&reader));
+        assert_eq!(cached_spec_count(&reader), 1);
+    }
+
+    #[test]
+    fn password_decrypt_reuses_cached_spec() {
+        let password = b"cache-reuse-password";
+        let msg = b"repeated decrypt payload";
+        let writer = fast_password_key(password);
+        let ct = writer.encrypt(msg, false, false).unwrap();
+        let reader = SecretKey::new_for_password(password).unwrap();
+        for _ in 0..5 {
+            assert_eq!(reader.decrypt(&ct).unwrap(), msg);
+        }
+        assert_eq!(derivation_count(&reader), 1);
+    }
+
+    #[test]
+    fn password_encrypt_then_decrypt_uses_one_derivation() {
+        let password = b"encrypt-decrypt-password";
+        let msg = b"same key roundtrip";
+        let sk = fast_password_key(password);
+        assert!(!has_encryption_spec(&sk));
+        let ct = sk.encrypt(msg, false, false).unwrap();
+        assert_eq!(derivation_count(&sk), 1);
+        assert!(has_encryption_spec(&sk));
+        assert_eq!(sk.decrypt(&ct).unwrap(), msg);
+        assert_eq!(derivation_count(&sk), 1);
+    }
+
+    #[test]
+    fn password_decrypt_caches_vault_working_set() {
+        let password = b"vault-working-set-password";
+        let reader = SecretKey::new_for_password(password).unwrap();
+        let mut ciphertexts = Vec::new();
+        for _ in 0..MAX_KDF_SPEC_CACHE_ENTRIES {
+            let writer = fast_password_key(password);
+            ciphertexts.push(writer.encrypt(b"vault payload", false, false).unwrap());
+        }
+        for ct in &ciphertexts {
+            assert_eq!(reader.decrypt(ct).unwrap(), b"vault payload");
+        }
+        let want = MAX_KDF_SPEC_CACHE_ENTRIES;
+        assert_eq!(derivation_count(&reader), want);
+        assert_eq!(cached_spec_count(&reader), want);
+        assert_eq!(reader.decrypt(&ciphertexts[0]).unwrap(), b"vault payload");
+        assert_eq!(derivation_count(&reader), want);
+        assert!(!has_encryption_spec(&reader));
+    }
+
+    #[test]
+    fn password_decrypt_cache_is_bounded_lru() {
+        let password = b"lru-password";
+        let reader = SecretKey::new_for_password(password).unwrap();
+        let mut ciphertexts = Vec::new();
+        for _ in 0..MAX_KDF_SPEC_CACHE_ENTRIES + 2 {
+            let writer = fast_password_key(password);
+            ciphertexts.push(writer.encrypt(b"vault payload", false, false).unwrap());
+        }
+        for ct in &ciphertexts[..MAX_KDF_SPEC_CACHE_ENTRIES + 1] {
+            assert_eq!(reader.decrypt(ct).unwrap(), b"vault payload");
+        }
+        assert_eq!(derivation_count(&reader), MAX_KDF_SPEC_CACHE_ENTRIES + 1);
+        assert_eq!(cached_spec_count(&reader), MAX_KDF_SPEC_CACHE_ENTRIES);
+        // The first entry was evicted, so decrypting it derives once more.
+        assert_eq!(reader.decrypt(&ciphertexts[0]).unwrap(), b"vault payload");
+        assert_eq!(derivation_count(&reader), MAX_KDF_SPEC_CACHE_ENTRIES + 2);
+        assert_eq!(cached_spec_count(&reader), MAX_KDF_SPEC_CACHE_ENTRIES);
+    }
+
+    #[test]
+    fn password_decrypt_wrong_password_fails_cleanly() {
+        let writer = fast_password_key(b"right-password");
+        let ct = writer.encrypt(b"secret", false, false).unwrap();
+        let wrong = SecretKey::new_for_password(b"wrong-password").unwrap();
+        assert!(wrong.decrypt(&ct).is_err());
+        assert_eq!(derivation_count(&wrong), 1);
+        assert!(!has_encryption_spec(&wrong));
+    }
+
+    #[test]
+    fn password_concurrent_decrypt_derives_once() {
+        let password = b"concurrent-password";
+        let msg = b"concurrent decrypt";
+        let writer = fast_password_key(password);
+        let ct = Arc::new(writer.encrypt(msg, false, false).unwrap());
+        let reader = SecretKey::new_for_password(password).unwrap();
+        const THREADS: usize = 8;
+        let barrier = Arc::new(Barrier::new(THREADS));
+        let mut handles = Vec::new();
+        for _ in 0..THREADS {
+            let reader = reader.clone();
+            let ct = ct.clone();
+            let barrier = barrier.clone();
+            handles.push(std::thread::spawn(move || {
+                barrier.wait();
+                let pt = reader.decrypt(&ct).unwrap();
+                assert_eq!(pt, msg);
+            }));
+        }
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        assert_eq!(derivation_count(&reader), 1);
     }
 }

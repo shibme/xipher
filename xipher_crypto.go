@@ -60,6 +60,10 @@ func IsCTStr(str string) bool {
 //	writer.Close() // Essential for proper encryption
 //	ciphertext := buf.Bytes()
 func (secretKey *SecretKey) NewEncryptingWriter(dst io.Writer, compress, encode bool) (writer io.WriteCloser, err error) {
+	spec, symmCipher, err := secretKey.encryptionSymmetricCipher()
+	if err != nil {
+		return nil, err
+	}
 	var encodeWriteCloser io.WriteCloser
 	if encode {
 		dst.Write([]byte(xipherTxtPrefix))
@@ -67,10 +71,13 @@ func (secretKey *SecretKey) NewEncryptingWriter(dst io.Writer, compress, encode 
 		dst = encodeWriteCloser
 	}
 	if isPwdBased(secretKey.keyType) {
+		if spec == nil {
+			return nil, errInvalidKDFSpec
+		}
 		if _, err := dst.Write([]byte{ctPwdSymmetric}); err != nil {
 			return nil, err
 		}
-		if _, err := dst.Write(secretKey.spec.bytes()); err != nil {
+		if _, err := dst.Write(spec.bytes()); err != nil {
 			return nil, err
 		}
 	} else {
@@ -78,12 +85,7 @@ func (secretKey *SecretKey) NewEncryptingWriter(dst io.Writer, compress, encode 
 			return nil, err
 		}
 	}
-	if secretKey.symmCipher == nil {
-		if secretKey.symmCipher, err = newVariableKeySymmCipher(secretKey.key); err != nil {
-			return nil, err
-		}
-	}
-	encryptingWriteCloser, err := secretKey.symmCipher.NewEncryptingWriter(dst, compress)
+	encryptingWriteCloser, err := symmCipher.NewEncryptingWriter(dst, compress)
 	if err != nil {
 		return nil, err
 	}

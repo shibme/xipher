@@ -177,6 +177,14 @@ For password-based keys, you can customize the Argon2id parameters:
 		4,   // threads (higher = faster on multi-core)
 	)
 
+Password-based key derivation is lazy. Constructing a password key validates the
+password and parameters, but does not generate a salt or run Argon2id. Encryption
+and public-key derivation create one random salt on first use and derive from it.
+Decryption reads the KDF spec embedded in the ciphertext, derives once, and never
+generates a fresh salt. Each SecretKey caches derived keys per KDF spec in a
+bounded LRU cache, so repeated decrypts of the same ciphertexts or vault working
+set avoid repeating Argon2id.
+
 # Format Specifications
 
 ## Key Formats

@@ -18,11 +18,16 @@ pub struct KdfSpec {
     pub salt: [u8; KDF_SALT_LENGTH],
 }
 
+pub(crate) fn validate_kdf_params(iterations: u8, memory: u8, threads: u8) -> Result<()> {
+    if iterations == 0 || memory == 0 || threads == 0 {
+        return Err(Error::InvalidKdfSpec);
+    }
+    Ok(())
+}
+
 impl KdfSpec {
     pub fn new(iterations: u8, memory: u8, threads: u8) -> Result<Self> {
-        if iterations == 0 || memory == 0 || threads == 0 {
-            return Err(Error::InvalidKdfSpec);
-        }
+        validate_kdf_params(iterations, memory, threads)?;
         let mut salt = [0u8; KDF_SALT_LENGTH];
         getrandom::fill(&mut salt).map_err(|_| Error::GeneratingSalt)?;
         Ok(Self {
@@ -68,9 +73,7 @@ impl KdfSpec {
         let iterations = bytes[0];
         let memory = bytes[1];
         let threads = bytes[2];
-        if iterations == 0 || memory == 0 || threads == 0 {
-            return Err(Error::InvalidKdfSpec);
-        }
+        validate_kdf_params(iterations, memory, threads)?;
         let mut salt = [0u8; KDF_SALT_LENGTH];
         salt.copy_from_slice(&bytes[KDF_PARAMS_LENGTH..]);
         Ok(Some(Self {

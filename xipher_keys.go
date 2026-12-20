@@ -14,29 +14,41 @@ import (
 // or directly generated from random data. It supports both symmetric and asymmetric
 // encryption operations and maintains internal state for efficient key derivation.
 type SecretKey struct {
-	version      uint8                // Key format version
-	keyType      uint8                // Type of key (direct or password-based)
-	password     []byte               // Original password (for password-based keys)
-	spec         *kdfSpec             // KDF specification (for password-based keys)
-	key          []byte               // Derived or direct key material
-	symmCipher   *xcp.SymmetricCipher // Cached symmetric cipher instance
-	specKeyMu    sync.Mutex           // Guards the bounded per-key KDF cache
-	specKeyMap   map[string][]byte    // Bounded cache for derived keys with different specs
-	specKeyOrder []string             // Insertion order for deterministic cache eviction
+	version       uint8                // Key format version
+	keyType       uint8                // Type of key (direct or password-based)
+	password      []byte               // Original password (for password-based keys)
+	encIterations uint8                // Requested encryption KDF iterations
+	encMemory     uint8                // Requested encryption KDF memory (MB)
+	encThreads    uint8                // Requested encryption KDF threads
+	spec          *kdfSpec             // Lazily created encryption KDF spec (password keys)
+	key           []byte               // Direct key material
+	symmCipher    *xcp.SymmetricCipher // Cached symmetric cipher instance
+	specKeyMu     sync.Mutex           // Guards lazy state and the bounded per-key KDF cache
+	specKeyMap    map[string][]byte    // Bounded cache for derived keys with different specs
+	specKeyOrder  []string             // Least-to-most recently used cache key order
+	// kdfDerivationCount records how many Argon2id derivations this key has
+	// actually performed. It is guarded by specKeyMu.
+	kdfDerivationCount int
 }
 
-const maxKdfSpecCacheEntries = 4
+const maxKdfSpecCacheEntries = 16
 
-// NewSecretKeyForPassword creates a new secret key derived from the given password.
+// NewSecretKeyForPassword creates a new secret key from the given password.
 // It uses default KDF parameters for key derivation (16 iterations, 64MB memory, 1 thread).
 //
 // This is the most common way to create a secret key for password-based encryption.
 // The resulting key can be used for both symmetric and asymmetric operations.
 //
+// Derivation is lazy: the random salt and Argon2id key are created on the first
+// operation that needs this key's own encryption identity (Encrypt, EncryptStream,
+// NewEncryptingWriter, or PublicKey). Decryption does not create a salt or derive
+// eagerly; it uses the KDF spec embedded in the ciphertext and caches derived keys
+// per spec for reuse.
+//
 // Parameters:
 //   - password: The password to derive the key from (must not be empty)
 //
-// Returns an error if the password is empty or key derivation fails.
+// Returns an error if the password is empty or KDF parameters are invalid.
 //
 // Example:
 //
@@ -52,13 +64,16 @@ func NewSecretKeyForPassword(password []byte) (*SecretKey, error) {
 // This allows fine-tuning of the key derivation process for specific security or
 // performance requirements.
 //
+// Like NewSecretKeyForPassword, derivation is lazy and the salt is generated only
+// when this key first encrypts or derives its public key.
+//
 // Parameters:
 //   - password: The password to derive the key from (must not be empty)
 //   - iterations: Number of Argon2id iterations (higher = more secure, slower)
 //   - memory: Memory usage in MB (higher = more secure, more memory)
 //   - threads: Number of parallel threads (higher = faster on multi-core systems)
 //
-// Returns an error if any parameter is invalid or key derivation fails.
+// Returns an error if any parameter is invalid.
 //
 // Example:
 //
@@ -66,29 +81,21 @@ func NewSecretKeyForPassword(password []byte) (*SecretKey, error) {
 //	secretKey, err := xipher.NewSecretKeyForPasswordAndSpec(
 //		[]byte("my-secure-password"), 32, 128, 4)
 func NewSecretKeyForPasswordAndSpec(password []byte, iterations, memory, threads uint8) (*SecretKey, error) {
-	spec, err := newSpec(iterations, memory, threads)
-	if err != nil {
-		return nil, err
+	if iterations == 0 || memory == 0 || threads == 0 {
+		return nil, errInvalidKDFSpec
 	}
-	return newSecretKeyForPwdAndSpec(password, spec)
-}
-
-// newSecretKeyForPwdAndSpec creates a password-based secret key with the given spec.
-// This is an internal function used by the public constructors.
-func newSecretKeyForPwdAndSpec(password []byte, spec *kdfSpec) (secretKey *SecretKey, err error) {
 	if len(password) == 0 {
 		return nil, errInvalidPassword
 	}
-	secretKey = &SecretKey{
-		version:    keyVersion,
-		keyType:    keyTypePwd,
-		password:   password,
-		spec:       spec,
-		specKeyMap: make(map[string][]byte),
-	}
-	initialKey := secretKey.getKeyForPwdSpec(*spec)
-	secretKey.key = append([]byte(nil), initialKey...)
-	return secretKey, nil
+	return &SecretKey{
+		version:       keyVersion,
+		keyType:       keyTypePwd,
+		password:      append([]byte(nil), password...),
+		encIterations: iterations,
+		encMemory:     memory,
+		encThreads:    threads,
+		specKeyMap:    make(map[string][]byte),
+	}, nil
 }
 
 // NewSecretKey creates a new secret key from cryptographically secure random data.
@@ -210,14 +217,23 @@ func isPwdBased(keyType uint8) bool {
 // many distinct KDF specs cannot grow memory without limit. Evicted key material is
 // zeroed before removal.
 func (secretKey *SecretKey) getKeyForPwdSpec(spec kdfSpec) (key []byte) {
-	specBytes := spec.bytes()
-	specKey := string(specBytes)
 	secretKey.specKeyMu.Lock()
 	defer secretKey.specKeyMu.Unlock()
+	cached := secretKey.getKeyForPwdSpecLocked(spec)
+	return append([]byte(nil), cached...)
+}
+
+// getKeyForPwdSpecLocked is the cache-locking variant of getKeyForPwdSpec.
+// The returned slice aliases the cache and must only be used while specKeyMu is held.
+func (secretKey *SecretKey) getKeyForPwdSpecLocked(spec kdfSpec) (key []byte) {
+	specBytes := spec.bytes()
+	specKey := string(specBytes)
 	if cached, ok := secretKey.specKeyMap[specKey]; ok && len(cached) > 0 {
+		secretKey.touchSpecKeyLocked(specKey)
 		return cached
 	}
 	key = spec.getCipherKey(secretKey.password)
+	secretKey.kdfDerivationCount++
 	if len(secretKey.specKeyMap) >= maxKdfSpecCacheEntries && len(secretKey.specKeyOrder) > 0 {
 		oldest := secretKey.specKeyOrder[0]
 		secretKey.specKeyOrder = secretKey.specKeyOrder[1:]
@@ -231,6 +247,73 @@ func (secretKey *SecretKey) getKeyForPwdSpec(spec kdfSpec) (key []byte) {
 	secretKey.specKeyMap[specKey] = key
 	secretKey.specKeyOrder = append(secretKey.specKeyOrder, specKey)
 	return key
+}
+
+// touchSpecKeyLocked marks specKey as most recently used.
+func (secretKey *SecretKey) touchSpecKeyLocked(specKey string) {
+	for i, key := range secretKey.specKeyOrder {
+		if key == specKey {
+			if i == len(secretKey.specKeyOrder)-1 {
+				return
+			}
+			copy(secretKey.specKeyOrder[i:], secretKey.specKeyOrder[i+1:])
+			secretKey.specKeyOrder[len(secretKey.specKeyOrder)-1] = specKey
+			return
+		}
+	}
+}
+
+// ensureEncryptionSpecLocked lazily creates this key's encryption KDF spec and
+// returns its derived key. specKeyMu must be held.
+func (secretKey *SecretKey) ensureEncryptionSpecLocked() (*kdfSpec, []byte, error) {
+	if secretKey.spec == nil {
+		spec, err := newSpec(secretKey.encIterations, secretKey.encMemory, secretKey.encThreads)
+		if err != nil {
+			return nil, nil, err
+		}
+		secretKey.spec = spec
+	}
+	key := secretKey.getKeyForPwdSpecLocked(*secretKey.spec)
+	return secretKey.spec, key, nil
+}
+
+// encryptionSpecAndKey returns the encryption spec and a copy of the derived key.
+// Direct keys return a nil spec and their direct key material.
+func (secretKey *SecretKey) encryptionSpecAndKey() (*kdfSpec, []byte, error) {
+	if !isPwdBased(secretKey.keyType) {
+		return nil, secretKey.key, nil
+	}
+	secretKey.specKeyMu.Lock()
+	defer secretKey.specKeyMu.Unlock()
+	spec, key, err := secretKey.ensureEncryptionSpecLocked()
+	if err != nil {
+		return nil, nil, err
+	}
+	return spec, append([]byte(nil), key...), nil
+}
+
+// encryptionSymmetricCipher returns the encryption spec and cached symmetric cipher.
+func (secretKey *SecretKey) encryptionSymmetricCipher() (*kdfSpec, *xcp.SymmetricCipher, error) {
+	secretKey.specKeyMu.Lock()
+	defer secretKey.specKeyMu.Unlock()
+	var spec *kdfSpec
+	var key []byte
+	var err error
+	if isPwdBased(secretKey.keyType) {
+		spec, key, err = secretKey.ensureEncryptionSpecLocked()
+		if err != nil {
+			return nil, nil, err
+		}
+	} else {
+		key = secretKey.key
+	}
+	if secretKey.symmCipher == nil {
+		secretKey.symmCipher, err = newVariableKeySymmCipher(key)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	return spec, secretKey.symmCipher, nil
 }
 
 // Bytes returns the binary representation of the secret key.
@@ -307,7 +390,11 @@ type PublicKey struct {
 //	// Post-quantum public key
 //	pqPubKey, err := secretKey.PublicKey(true)
 func (secretKey *SecretKey) PublicKey(pq bool) (*PublicKey, error) {
-	asxPrivKey, err := asx.ParsePrivateKey(secretKey.key)
+	spec, key, err := secretKey.encryptionSpecAndKey()
+	if err != nil {
+		return nil, err
+	}
+	asxPrivKey, err := asx.ParsePrivateKey(key)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +411,7 @@ func (secretKey *SecretKey) PublicKey(pq bool) (*PublicKey, error) {
 		version:   secretKey.version,
 		keyType:   secretKey.keyType,
 		publicKey: asxPubKey,
-		spec:      secretKey.spec,
+		spec:      spec,
 	}, nil
 }
 

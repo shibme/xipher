@@ -133,3 +133,46 @@ func TestExpectCompatVectors(t *testing.T) {
 		}
 	}
 }
+
+func TestRustPasswordFixtureDecrypts(t *testing.T) {
+	raw, err := os.ReadFile("testdata/compat/rust_password.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Password         string         `json:"password"`
+		Message          string         `json:"message"`
+		Symmetric        []compatEncVec `json:"symmetric"`
+		AsymmetricHybrid []compatEncVec `json:"asymmetricHybrid"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	password := mustB64(t, v.Password)
+	message := mustB64(t, v.Message)
+	key, err := NewSecretKeyForPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, vecs := range [][]compatEncVec{v.Symmetric, v.AsymmetricHybrid} {
+		for _, vec := range vecs {
+			pt, err := key.Decrypt(mustB64(t, vec.Ciphertext))
+			if err != nil {
+				t.Fatalf("decrypt Rust password ciphertext compress=%v encode=%v: %v", vec.Compress, vec.Encode, err)
+			}
+			if !bytes.Equal(pt, message) {
+				t.Fatal("Rust password fixture plaintext mismatch")
+			}
+		}
+	}
+	if got := deriveCount(key); got != 1 {
+		t.Fatalf("decrypting Rust password fixture performed %d derivations, want 1", got)
+	}
+	wrong, err := NewSecretKeyForPassword([]byte("not-the-rust-password"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wrong.Decrypt(mustB64(t, v.Symmetric[0].Ciphertext)); err == nil {
+		t.Fatal("wrong password decrypted Rust password fixture")
+	}
+}

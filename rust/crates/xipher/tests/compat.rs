@@ -89,7 +89,7 @@ fn go_vectors_core() {
     // Password vectors.
     let pv = &v["password"];
     let password = b64(pv["value"].as_str().unwrap());
-    let psk = SecretKey::new_for_password_and_spec(&password, 1, 1, 1).unwrap();
+    let psk = SecretKey::new_for_password(&password).unwrap();
     decrypt_all(&psk, pv, "symmetric", &msg);
     let ppk_ecc = PublicKey::parse_public_key_str(pv["publicKeyEcc"].as_str().unwrap()).unwrap();
     for vec in pv["asymmetricEcc"].as_array().unwrap() {
@@ -117,6 +117,10 @@ fn go_vectors_core() {
             .unwrap();
         assert_eq!(psk.decrypt(&ct2).unwrap(), msg);
     }
+
+    let wrong_pwd = SecretKey::new_for_password(b"wrong-password").unwrap();
+    let first_pwd_ct = b64(pv["symmetric"][0]["ciphertext"].as_str().unwrap());
+    assert!(wrong_pwd.decrypt(&first_pwd_ct).is_err());
 
     // Legacy pure ML-KEM (algo 1).
     let kv = &v["kyber"];
@@ -224,7 +228,7 @@ fn streaming_decryptor_matches_vectors() {
     }
     let pv = &v["password"];
     let password = b64(pv["value"].as_str().unwrap());
-    let psk = SecretKey::new_for_password_and_spec(&password, 1, 1, 1).unwrap();
+    let psk = SecretKey::new_for_password(&password).unwrap();
     for field in ["symmetric", "asymmetricEcc", "asymmetricHybrid"] {
         for vec in pv[field].as_array().unwrap() {
             let ct = b64(vec["ciphertext"].as_str().unwrap());
