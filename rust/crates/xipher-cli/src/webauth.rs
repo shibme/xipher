@@ -43,27 +43,14 @@ pub(crate) fn get_secret_key_from_web_auth(base_url: &str) -> Result<String, Str
     let tx_thread = tx.clone();
 
     std::thread::spawn(move || {
-        let start = Instant::now();
-        while !stop_thread.load(Ordering::Relaxed) && start.elapsed() < WEB_AUTH_TIMEOUT {
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-                    let _ = handle_webauth_conn(
-                        &mut stream,
-                        &allowed_origin,
-                        &state_for_server,
-                        &ephemeral_for_server,
-                        &tx_thread,
-                        &stop_thread,
-                    );
-                }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                Err(_) => break,
-            }
-        }
+        serve_web_auth(
+            &listener,
+            &allowed_origin,
+            &state_for_server,
+            &ephemeral_for_server,
+            &tx_thread,
+            &stop_thread,
+        );
     });
 
     let browser_url = format!(
@@ -88,6 +75,47 @@ pub(crate) fn get_secret_key_from_web_auth(base_url: &str) -> Result<String, Str
     };
     stop.store(true, Ordering::Relaxed);
     result
+}
+
+/// Answers the browser until there is a result or the time is up.
+fn serve_web_auth(
+    listener: &std::net::TcpListener,
+    allowed_origin: &str,
+    state: &str,
+    ephemeral_secret: &str,
+    tx: &mpsc::Sender<Result<String, String>>,
+    stop: &Arc<AtomicBool>,
+) {
+    let answer = |mut stream: std::net::TcpStream| {
+        // Except on Linux, the stream inherits from the listener that reads don't wait. A request that
+        // arrives a moment after its connection would then be dropped.
+        let _ = stream.set_nonblocking(false);
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+        let _ = handle_webauth_conn(
+            &mut stream,
+            allowed_origin,
+            state,
+            ephemeral_secret,
+            tx,
+            stop,
+        );
+    };
+    std::thread::scope(|threads| {
+        let start = Instant::now();
+        while !stop.load(Ordering::Relaxed) && start.elapsed() < WEB_AUTH_TIMEOUT {
+            match listener.accept() {
+                // Browsers open spare connections. Those must not hold up the one with the request.
+                Ok((stream, _)) => {
+                    threads.spawn(|| answer(stream));
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(_) => break,
+            }
+        }
+    });
 }
 
 fn enc_query(s: &str) -> String {
@@ -331,4 +359,41 @@ p{color:#888;font-size:.9rem;line-height:1.5}
   <h1>Xipher Web Auth</h1>
   <p>Waiting for authentication in your browser&hellip;</p>
 </div></body></html>"#
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{TcpListener, TcpStream};
+
+    #[test]
+    fn answers_a_request_that_arrives_after_its_connection() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap();
+        let (tx, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        std::thread::spawn(move || {
+            serve_web_auth(&listener, "https://xipher.org", "code", "", &tx, &stop);
+        });
+
+        // Like a browser: one connection to spare, and one that is only used a moment later.
+        let _spare = TcpStream::connect(address).unwrap();
+        let mut stream = TcpStream::connect(address).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        stream
+            .write_all(b"POST /cancel HTTP/1.1\r\nContent-Length: 10\r\n\r\nstate=code")
+            .unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+
+        assert!(response.starts_with("HTTP/1.1 204 "), "{response:?}");
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+            Err("web auth request declined".to_string())
+        );
+    }
 }
