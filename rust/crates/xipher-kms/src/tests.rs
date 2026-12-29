@@ -367,6 +367,40 @@ xipher_urls:
 }
 
 #[test]
+fn a_setting_without_a_value_counts_as_missing() {
+    // The Helm chart leaves such lines behind.
+    let yaml = r#"
+server: { port: 8080, host: }
+seed_file: /tmp/xkms.seed
+pubkey_path:
+providers:
+  corp:
+    name: Corporate
+    issuer_url: https://sso.example.com
+    client_id: 12345
+    client_secret:
+    redirect_uri: https://xkms.example.com/callback
+    scopes: null
+    use_pkce:
+    claims: { user: email, group: }
+    placeholders:
+auth_header: { type: bearer }
+credential: { key: true, seed: null, timeout: null }
+login:
+post_quantum:
+xipher_urls: { default: https://xipher.org, allowed: }
+"#;
+    let path = std::env::temp_dir().join(format!("xkms-empty-{}.yaml", std::process::id()));
+    std::fs::write(&path, yaml).unwrap();
+    let c = Config::load(path.to_str().unwrap()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(c.pubkey_path, "/xpk/");
+    assert_eq!(c.providers[0].client_id, "12345");
+    assert!(!c.providers[0].use_pkce && c.providers[0].scopes.is_empty());
+    assert!(c.post_quantum && c.login.remember && !c.credential.seed);
+}
+
+#[test]
 fn kms_hkdf_matches_go_vector() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),

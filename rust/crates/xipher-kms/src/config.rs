@@ -1,11 +1,18 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
+
+/// A setting without a value (`use_pkce:`) counts as one that isn't there. Templates like to leave such lines behind.
+fn or_default<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(
+    value: D,
+) -> Result<T, D::Error> {
+    Ok(Option::deserialize(value)?.unwrap_or_default())
+}
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct SecretSource {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub env: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub file: String,
 }
 
@@ -32,21 +39,21 @@ impl SecretSource {
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct ClaimsConfig {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub user: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub group: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub service: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct PlaceholdersConfig {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub user: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub group: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub service: String,
 }
 
@@ -54,87 +61,87 @@ pub struct PlaceholdersConfig {
 pub struct OIDCProviderConfig {
     #[serde(skip)]
     pub id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub issuer_url: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub client_id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub client_secret: SecretSource,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub redirect_uri: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub scopes: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub use_pkce: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub claims: ClaimsConfig,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub placeholders: PlaceholdersConfig,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 struct RawServer {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     host: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     port: u16,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 struct RawAuthHeader {
-    #[serde(default, rename = "type")]
+    #[serde(default, deserialize_with = "or_default", rename = "type")]
     r#type: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     name: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 struct RawCredential {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     seed: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     key: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     timeout: i64,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 struct RawLogin {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     redirect_delay: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     remember: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 struct RawXipherUrls {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     default: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     allowed: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
 struct RawConfig {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     server: RawServer,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     seed_file: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pubkey_path: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     providers: BTreeMap<String, OIDCProviderConfig>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     auth_header: RawAuthHeader,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     credential: RawCredential,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     login: RawLogin,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     post_quantum: Option<bool>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     xipher_urls: RawXipherUrls,
 }
 
