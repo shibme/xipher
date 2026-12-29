@@ -61,6 +61,9 @@ function policy(more: Record<string, string> = {}): string {
 }
 
 const NAVIGATION: [path: string, label: string][] = [
+  ['#how', 'How it works'],
+  ['#everywhere', 'Everywhere'],
+  ['#security', 'Security'],
   ['docs/', 'Documentation'],
   ['xkms/', 'For organizations'],
 ];

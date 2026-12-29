@@ -51,9 +51,9 @@ export interface Tab {
 }
 
 /** Without JavaScript and on paper, all panels are shown with their titles. */
-export const tabs = (name: string, items: Tab[], label: string): Html => html`<div class="tabs" data-tabs>
-<div class="tab-list slide" role="tablist" aria-label="${label}" data-slide>${items.map(({ title, icon: symbol }, index) => html`<button type="button" role="tab" id="${name}-tab-${index}" aria-controls="${name}-panel-${index}" aria-selected="${index === 0 ? 'true' : 'false'}"${index ? raw(' tabindex="-1"') : ''}>${symbol && icon(symbol)}${title}</button>`)}</div>
-${items.map(({ title, body }, index) => html`<div class="tab-panel" role="tabpanel" id="${name}-panel-${index}" aria-labelledby="${name}-tab-${index}"><p class="tab-title"><strong>${title}</strong></p>${body}</div>`)}
+export const tabs = (name: string, items: Tab[], label: string, first = 0): Html => html`<div class="tabs" data-tabs>
+<div class="tab-list slide" role="tablist" aria-label="${label}" data-slide>${items.map(({ title, icon: symbol }, index) => html`<button type="button" role="tab" id="${name}-tab-${index}" aria-controls="${name}-panel-${index}" aria-selected="${index === first ? 'true' : 'false'}"${index !== first && raw(' tabindex="-1"')}>${symbol && icon(symbol)}${title}</button>`)}</div>
+${items.map(({ title, body }, index) => html`<div class="tab-panel${first > 0 && (index === first ? ' shown' : ' gone')}" role="tabpanel" id="${name}-panel-${index}" aria-labelledby="${name}-tab-${index}"><p class="tab-title"><strong>${title}</strong></p>${body}</div>`)}
 </div>`;
 
 const marked = new Marked({

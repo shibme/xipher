@@ -74,11 +74,42 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  :is(h2, h3, h4, .part-head) {
+  :is(h1, h2) em {
+    background: none;
+    color: var(--blue);
+  }
+  :is(h2, h3, h4, .part-head, .head) {
     break-after: avoid;
   }
-  :is(.code, .alert, .table tr, .figure) {
+  :is(.code, .alert, .table tr, .figure, .head, .card, .glass, .limits, .pair-side, .how-steps > li, details) {
     break-inside: avoid;
+  }
+  /* The start page: what waits for somebody to scroll or to click is there as well. */
+  .waiting {
+    opacity: 1;
+  }
+  .js .pair .tabs .tab-panel:is(.gone, .tab-panel ~ .tab-panel:not(.shown)) {
+    display: none !important;
+  }
+  .pair .tab-title {
+    padding: 10pt 16px 0;
+  }
+  .tube > div {
+    clip-path: none;
+  }
+  .tiles {
+    display: block;
+  }
+  .tile {
+    margin-top: 12pt;
+  }
+  .questions details::details-content {
+    block-size: auto;
+    opacity: 1;
+    content-visibility: visible;
+  }
+  :is(.cue, .closing, .pair-gate, .questions summary .icon, [data-break]) {
+    display: none;
   }
   * {
     animation: none !important;

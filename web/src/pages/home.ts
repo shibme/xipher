@@ -1,7 +1,9 @@
 import { html, raw } from '../html.ts';
 import { icon, logo, type IconName } from '../icons.ts';
 import type { Page } from '../layout.ts';
+import type { Document } from '../markdown.ts';
 import { linksFrom, site } from '../site.ts';
+import { questionFacts, story } from './story.ts';
 import { dialogs, tool } from './tool.ts';
 
 const FACTS: [IconName, string][] = [
@@ -11,7 +13,7 @@ const FACTS: [IconName, string][] = [
   ['code', 'Open source'],
 ];
 
-export function homePage(): Page {
+export function homePage(document: Document): Page {
   const link = linksFrom('');
   const description = 'Share a link, and get back something that only you can read. Xipher encrypts text and files right in your browser, with post-quantum security, without an account and without a server.';
   return {
@@ -43,6 +45,7 @@ export function homePage(): Page {
         sameAs: [site.github],
         softwareHelp: { '@type': 'CreativeWork', url: site.url('docs/') },
       },
+      questionFacts(document, link),
     ],
     body: html`<section class="hero" id="start">
 <canvas class="stream" data-stream aria-hidden="true"></canvas>
@@ -58,7 +61,9 @@ export function homePage(): Page {
 ${tool(link)}
 <ul class="facts">${FACTS.map(([symbol, text]) => html`<li>${icon(symbol)}${text}</li>`)}</ul>
 </div>
+<a class="cue" href="#how">How it works${icon('chevron')}</a>
 </section>
+${story(document, link)}
 ${dialogs(link)}`,
   };
 }

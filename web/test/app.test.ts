@@ -85,6 +85,46 @@ test('a secret gets from one person to another, and the app also works without a
   }),
 );
 
+test('the start page has something to tell, but not to people who have something to do', options, () =>
+  visit(async (browser, start) => {
+    const alice = await browser.stranger();
+    const isThere = `document.querySelector('.story').checkVisibility()`;
+    await alice.open(`${start}#XCT_AEAQGNJ4ZAWIGFONJGSJIENSZRFSIQBJUGVE5M6UAFZHKZSWHE6WH7XTOBV2V5XNUXE2WHIJJGFSRFG`);
+    assert.equal(await alice.read(isThere), false);
+    await alice.open(start);
+    assert.equal(await alice.read(isThere), true);
+
+    // Down to the end, like somebody who only has a quick look. Nothing may stay hidden, and every scene has to end.
+    await alice.until(`document.querySelector('.how.live')`);
+    await alice.read(`(async () => {
+      for (let y = 0; y < document.documentElement.scrollHeight; y += 260) {
+        scrollTo({ top: y, behavior: 'instant' });
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+      }
+    })()`);
+    await alice.until(`!document.querySelector('.story .waiting')`);
+    await alice.until(`document.querySelector('[data-how-read]').innerText.replace(/\\s+/g, ' ').trim() === 'The code for the door is 4711.'`);
+
+    const state = `document.querySelector('[data-both-state]').textContent`;
+    await alice.read(`document.querySelector('#security').scrollIntoView({ behavior: 'instant' })`);
+    await alice.click('[data-break=left]');
+    assert.match(await alice.read(state), /still safe/);
+    await alice.click('[data-break=right]');
+    assert.match(await alice.read(state), /^Only now/);
+    await alice.until(`document.querySelector('[data-both-text]').textContent === 'The code for the door is 4711.'`);
+
+    // The links in the header stay on this page, and the last button leads back to the app.
+    await alice.click('.top nav a[href="#how"]');
+    await alice.until(`document.querySelector('.top nav [aria-current]')?.textContent === 'How it works'`);
+    await alice.read(`document.querySelector('.closing').scrollIntoView({ behavior: 'instant' })`);
+    await alice.click('.closing a[href="#start"]');
+    await alice.until('scrollY === 0');
+    await setPassword(alice);
+    assert.deepEqual(alice.problems, []);
+  }),
+);
+
 test('a file becomes a download if somebody closes the dialog for saving', options, () =>
   visit(async (browser, start) => {
     const downloads = mkdtempSync(join(tmpdir(), 'xipher-downloads-'));

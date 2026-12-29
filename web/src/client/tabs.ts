@@ -24,13 +24,15 @@ export function choose(tab: HTMLElement, focus = false): void {
   if (focus) tab.focus({ preventScroll: true });
 }
 
-function select(tab: HTMLElement, focus = false): void {
+/** Shows the panel of a tab. Others may want to know, so there is an event for it. */
+export function select(tab: HTMLElement, focus = false): void {
   choose(tab, focus);
   for (const item of all('[role=tab]', tab.parentElement!)) {
     const panel = document.getElementById(item.getAttribute('aria-controls')!)!;
     panel.classList.toggle('shown', item === tab);
     panel.classList.toggle('gone', item !== tab);
   }
+  tab.dispatchEvent(new CustomEvent('xipher-tab', { bubbles: true }));
 }
 
 /** Arrow keys walk through a row of tabs. */

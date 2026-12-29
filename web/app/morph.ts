@@ -31,8 +31,9 @@ export function morph(host: HTMLElement, from: string[], to: string[]): (progres
     const front = progress * way;
     rows.forEach(([done, edge, rest], index) => {
       const [before, after] = [from[index] ?? '', to[index] ?? ''];
-      const stop = Math.min(width, Math.max(0, Math.floor(front - index * SLANT)));
-      const start = Math.min(width, Math.max(0, stop - EDGE));
+      const inside = (column: number): number => Math.min(width, Math.max(0, column));
+      const reached = Math.floor(front - index * SLANT);
+      const [start, stop] = [inside(reached - EDGE), inside(reached)];
       done.textContent = after.slice(0, start).padEnd(start);
       edge.textContent = Array.from({ length: stop - start }, (_, offset) => ((before[start + offset] ?? ' ') + (after[start + offset] ?? ' ')).trim() && randomLetter()).map((letter) => letter || ' ').join('');
       rest.textContent = before.slice(stop);

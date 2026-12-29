@@ -23,7 +23,18 @@ document.addEventListener(
   true,
 );
 
-for (const canvas of all<HTMLCanvasElement>('[data-stream]')) void import('./stream.ts').then(({ stream }) => stream(canvas));
+/* Letters behind the page. Those further down only start when somebody comes close to them. */
+for (const canvas of all<HTMLCanvasElement>('[data-stream]')) {
+  const near = new IntersectionObserver(
+    (entries) => {
+      if (!entries.at(-1)?.isIntersecting) return;
+      near.disconnect();
+      void import('./stream.ts').then(({ stream }) => stream(canvas));
+    },
+    { rootMargin: '50% 0px' },
+  );
+  near.observe(canvas);
+}
 setUpTabs();
 followPointer();
 

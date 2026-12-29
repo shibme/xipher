@@ -129,7 +129,8 @@ html {
   scroll-padding-top: calc(var(--top) + 28px);
 }
 @media (prefers-reduced-motion: no-preference) {
-  html {
+  /* The keyboard gets there at once. Otherwise, whoever is fast with it would be ahead of the page. */
+  html:not(:has(:focus-visible)) {
     scroll-behavior: smooth;
   }
 }
@@ -787,6 +788,22 @@ kbd {
   }
 }
 
+/* On phones, and as long as all links are there but have little room */
+@media (max-width: 640px), (min-width: 1001px) and (max-width: 1130px) {
+  .search-button {
+    justify-content: center;
+    width: 40px;
+    min-height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--soft);
+  }
+  .search-button :is(span, kbd) {
+    display: none;
+  }
+}
 @media (max-width: 1000px) {
   /* The parts of the start page are one swipe away. The documentation is not. */
   .top nav[aria-label='Main'] a:not([href$='docs/']) {
@@ -806,19 +823,6 @@ kbd {
   .top-inner {
     gap: 14px;
     height: 58px;
-  }
-  .search-button {
-    justify-content: center;
-    width: 40px;
-    min-height: 40px;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--soft);
-  }
-  .search-button :is(span, kbd) {
-    display: none;
   }
   .bottom-inner {
     grid-template-columns: repeat(2, 1fr);

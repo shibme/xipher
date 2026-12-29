@@ -98,6 +98,58 @@
   height: 18px;
   color: var(--blue);
 }
+/* There is more below. On low screens, there is only room for this in the header. */
+.cue {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  justify-self: center;
+  padding: 5px 12px 5px 18px;
+  border-radius: 99px;
+  color: var(--soft);
+  font-size: 0.92rem;
+  font-weight: 560;
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+.cue .icon {
+  width: 19px;
+  color: var(--blue);
+}
+@media (min-width: 900px) and (min-height: 830px) {
+  :root[data-view='self'] .hero {
+    grid-template-rows: 1fr auto;
+    padding-bottom: clamp(8px, 1.6svh, 20px);
+  }
+  :root[data-view='self'] .cue {
+    display: flex;
+  }
+}
+@media (hover: hover) {
+  .cue:hover {
+    background: var(--wash);
+    color: var(--text);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .js .cue {
+    animation: fade-in 1s 1.3s backwards;
+  }
+  .cue .icon {
+    animation: nod 2.4s 2.4s ease-in-out infinite;
+  }
+}
+@keyframes nod {
+  0%,
+  46%,
+  100% {
+    translate: none;
+  }
+  24% {
+    translate: 0 5px;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .js .hero-words > *,
   .js .hero .tool,

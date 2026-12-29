@@ -55,8 +55,20 @@ one('.tool-tabs').addEventListener('keydown', (event) => {
 document.addEventListener('xipher-work', () => open('work'));
 one('[data-do=profile]').addEventListener('click', () => void openProfile());
 
-/* The part of the page that is behind the tool only moves while somebody can see it. */
+/* The header gets a color of its own as soon as the app is behind it. */
 watchView(one('.hero'), (isVisible) => root.classList.toggle('past-hero', !isVisible), '-64px 0px 0px 0px');
+
+/* Whoever opens the link of somebody else never gets to see the story, so it only loads for the others. */
+const story = one('[data-story]');
+const near = new IntersectionObserver(
+  (entries) => {
+    if (!entries.at(-1)?.isIntersecting) return;
+    near.disconnect();
+    void import('./story.ts').then(({ tell }) => tell(story));
+  },
+  { rootMargin: '100% 0px' },
+);
+near.observe(story);
 
 const PROBLEMS: Record<string, string> = {
   network: 'The address with the public key can’t be reached. Its server has to use https and allow other websites to read the key (CORS).',
