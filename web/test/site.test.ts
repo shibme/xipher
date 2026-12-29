@@ -89,6 +89,15 @@ test('what the app keeps for times without a network is all there', () => {
   for (const [, name] of read('index.html').matchAll(/(?:src|href)="\.\/(assets\/hashed\/[^"]+)"/g)) assert.ok(kept.includes(name!), name);
 });
 
+test('the documentation names the GitHub Action of this release', () => {
+  // A release only moves the tag of its own major version. The older ones stay behind.
+  const [, major] = readFileSync(join(import.meta.dirname, '../../rust/Cargo.toml'), 'utf8').match(/^version = "(\d+)\./m)!;
+  for (const name of ['docs.md', 'llms.txt']) {
+    const versions = [...read(name).matchAll(/shibme\/xipher@v?([\w.]+)/g)].map(([, version]) => version);
+    assert.ok(versions.length > 0 && versions.every((version) => version === major), `${name}: ${versions.join()} instead of ${major}`);
+  }
+});
+
 test('the documentation knows every setting of XKMS', () => {
   const example = readFileSync(join(import.meta.dirname, '../../rust/crates/xipher-kms/assets/xkms.example.yaml'), 'utf8');
   const documentation = read('docs.md');

@@ -42,7 +42,7 @@ Everything that Xipher hands you is a piece of text, and its first letters say w
 
 There are two ways to get a secret key:
 
-- **From a password.** Argon2id turns the password into a key. The same password always gives you the same key, on every device, and there is nothing to store.
+- **From a password.** Argon2id turns the password into a key. There is nothing to store, and the password works on every device. Its public key looks different each time that you create one, because it contains a random salt. The password opens what was encrypted for any of them.
 - **From chance.** Xipher takes 64 random bytes and gives you an `XSK_…` key. Nobody can guess it, but if you lose it, nobody can bring it back either.
 
 > [!NOTE]
@@ -77,7 +77,7 @@ Only ever give away the public key. Nobody needs your secret key or your passwor
 
 ```bash
 # Encrypt a message with a password. Xipher asks for it.
-xipher encrypt text -t "Hello, World!"
+xipher encrypt text -t "Secret message"
 
 # Decrypt it again with the same password
 xipher decrypt text -c "XCT_..."
@@ -127,7 +127,7 @@ Short results become a link that decrypts itself when the receiver opens it. Lon
 The app never creates a key behind your back. When something needs one, it asks you to choose:
 
 - **Passkey**: your device creates the key each time, after your fingerprint, your face or your PIN. Nothing is stored. See [passkeys](#web-passkeys).
-- **Password**: the same password gives you the same key in every browser and on the command line.
+- **Password**: the same one works in every browser and on the command line, so there is nothing to carry around.
 - **Secret key**: paste an `XSK_…` key that you already have, or let the app create a random one.
 - **Credential provider**: your organization gives you a key after you sign in. See [credential providers](#provider-overview).
 
@@ -255,7 +255,7 @@ xipher keygen --public-key-file mykey.xpk
 
 ```bash
 # Text. Without -k, Xipher asks for a key or a password.
-xipher encrypt text -t "Hello, World!"
+xipher encrypt text -t "Secret message"
 
 # Text for somebody else, with their public key
 xipher encrypt text -k "XPK_..." -t "Secret message"
@@ -319,7 +319,7 @@ If your key lives in the browser, as a passkey for example, the command line can
 
 ```bash
 # Encrypt for yourself with the key from the browser
-xipher encrypt text --web-auth -t "Hello, World!"
+xipher encrypt text --web-auth -t "Secret message"
 
 # Decrypt with the key from the browser
 xipher decrypt text --web-auth -c "XCT_..."
@@ -1228,9 +1228,9 @@ const secret = await xipherNewSecretKey(); // { result: "XSK_..." }
 const pub = await xipherGetPublicKey(secret.result, true);
 
 // Encrypt and decrypt a text
-const sealed = await xipherEncryptStr(pub.result, "Hello");
+const sealed = await xipherEncryptStr(pub.result, "Hello, World!");
 const opened = await xipherDecryptStr(secret.result, sealed.result);
-console.log(opened.result); // "Hello"
+console.log(opened.result); // "Hello, World!"
 ```
 
 | Function | What it does |
@@ -1278,7 +1278,7 @@ The action installs the command line, so that all the steps after it can use it:
 ```yaml
 steps:
   - name: Set up Xipher
-    uses: shibme/xipher@v1
+    uses: shibme/xipher@v2
     with:
       version: 0.0.0  # optional
 
@@ -1336,6 +1336,7 @@ The [architecture](#arch-overview) has the details.
 - **It can't make a weak password strong.** Somebody who has your public key can try passwords. Take a long one, or a random key.
 - **It can't bring back a lost key.** Nobody has a copy.
 - **It doesn't tell you who wrote a message.** Everybody who has your public key can write to you, under any name.
+- **It doesn't tell you whose link you have.** Somebody who can change your messages on their way could also replace the link in them. If that matters, compare the public key with its owner in another way, or take it from a [domain](#keyref-overview) that you know.
 - **It doesn't hide that you exchange something**, when you do it, or how much it is.
 - **It can't protect a device that somebody else controls.**
 
@@ -1423,6 +1424,14 @@ The standards behind it: FIPS 203 (ML-KEM), RFC 8439 (ChaCha20-Poly1305), RFC 77
 
 ## Questions
 
+### Do both sides need Xipher?
+
+They need the web app, and that is only a website. Nobody has to install anything or create an account.
+
+### Does anything go to a server?
+
+Nothing that you write, no file and no key. The website only delivers the app, and your browser does all the work. That is why it also works without a network.
+
 ### Where does the web app keep my key?
 
 A password or a secret key is saved in the storage of your browser, on your device, until the time that you have chosen runs out. A key from a passkey is never saved. None of them is ever sent to a server.
@@ -1430,6 +1439,14 @@ A password or a secret key is saved in the storage of your browser, on your devi
 ### Can I decrypt on another device?
 
 Yes, with the same password, the same secret key, or a passkey that your devices share. A random secret key only exists where you created it, so keep a copy if you need it elsewhere.
+
+### What if I lose my key?
+
+Then nobody can read what was encrypted for it, and nobody can bring it back. A password works again on every device, as long as you remember it. Of a random secret key, you have to keep a copy yourself.
+
+### How do I know whose link I have?
+
+A link can contain a name, but whoever made it could write anything there. Ask the person in another way, or use the address of a website that you know. With [xipher.org/?xk=xipher.org](https://xipher.org/?xk=xipher.org), for example, you always write to whoever runs xipher.org. See [key references](#keyref-overview).
 
 ### How large can files be?
 
@@ -1439,9 +1456,9 @@ There is no limit. Xipher works on them piece by piece, so your disk and your br
 
 Yes, and the other way round. All forms of Xipher use the same format.
 
-### Do both sides need Xipher?
+### What does it cost?
 
-They need the web app, and that is only a website. Nobody has to install anything or create an account.
+Nothing. Xipher is free software under the [MIT license](https://github.com/shibme/xipher/blob/main/LICENSE).
 
 <a id="agents"></a>
 

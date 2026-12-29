@@ -35,7 +35,7 @@ const keyDialog = (link: Link): Html => html`<dialog class="sheet" id="keys" ari
 <p class="sheet-lead" data-why></p>
 <div class="choices">
 ${choice('passkey', 'fingerprint', 'Passkey', 'Your fingerprint, your face or your PIN unlocks it. Nothing is stored in this browser.')}
-${choice('password', 'password', 'Password', 'The same password gives you the same key, in every browser and in the terminal.')}
+${choice('password', 'password', 'Password', 'It works again in every browser and in the terminal, as long as you remember it.')}
 ${choice('secret', 'dice', 'Secret key', 'Let Xipher create a random one, or paste the one that you have.')}
 ${choice('provider', 'building', 'Credential provider', 'Your organization gives you a key when you sign in.')}
 </div>
