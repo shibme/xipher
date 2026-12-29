@@ -31,8 +31,8 @@ export interface Tab {
 }
 
 export interface Browser {
-  /** A tab that shares nothing with the others, like the browser of another person. */
-  stranger(): Promise<Tab>;
+  /** A tab that shares nothing with the others, like the browser of another person. Downloads go to this folder. */
+  stranger(downloads?: string): Promise<Tab>;
   close(): Promise<void>;
 }
 
@@ -71,8 +71,9 @@ export async function launch(): Promise<Browser> {
     return result as T;
   };
 
-  async function stranger(): Promise<Tab> {
+  async function stranger(downloads?: string): Promise<Tab> {
     const { browserContextId } = await send<{ browserContextId: string }>('Target.createBrowserContext');
+    if (downloads) await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, browserContextId });
     const { targetId } = await send<{ targetId: string }>('Target.createTarget', { url: 'about:blank', browserContextId, width: 1280, height: 860 });
     const { sessionId } = await send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true });
     const call = <T>(method: string, params?: object): Promise<T> => send(method, params, sessionId);

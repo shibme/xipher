@@ -1,34 +1,59 @@
 import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { respond } from '../src/server.ts';
 import { buildSite, hasModule } from './built.ts';
-import { chrome, launch } from './chrome.ts';
+import { type Browser, chrome, launch, type Tab } from './chrome.ts';
 
 // On a build server, nothing may be missing.
 const missing = hasModule ? !chrome && 'There is no Chrome' : 'There is no WebAssembly module in web/wasm';
 const READY = `document.querySelector('.receive').dataset.receive === 'ready' && document.querySelector('#my-link').value`;
 const DONE = `document.querySelector('[data-work]').dataset.stage === 'done' && document.querySelector('#text').value`;
 
-test('a secret gets from one person to another, and the app also works without a network', { skip: !process.env.CI && missing, timeout: 180_000 }, async () => {
+const options = { skip: !process.env.CI && missing, timeout: 180_000 };
+
+/** Somebody visits the site with a real browser. */
+async function visit(steps: (browser: Browser, start: string, stopServer: () => void) => Promise<void>): Promise<void> {
   const { folder, remove } = buildSite();
   const server = createServer((request, response) => respond(folder, request, response));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  // Browsers trust this name as much as an address with https.
-  const start = `http://localhost:${(server.address() as AddressInfo).port}/`;
+  const stop = (): void => {
+    server.close();
+    server.closeAllConnections();
+  };
   const browser = await launch();
   try {
+    // Browsers trust this name as much as an address with https.
+    await steps(browser, `http://localhost:${(server.address() as AddressInfo).port}/`, stop);
+  } finally {
+    await browser.close();
+    stop();
+    remove();
+  }
+}
+
+/** Uses a password as the key. Returns the link to share. */
+async function setPassword(tab: Tab): Promise<string> {
+  await tab.click('[data-do=choose-key]');
+  await tab.click('[data-go=password]');
+  await tab.click('#password');
+  await tab.type('correct horse battery staple');
+  await tab.click('[data-form=password] [type=submit]');
+  return tab.until<string>(READY);
+}
+
+test('a secret gets from one person to another, and the app also works without a network', options, () =>
+  visit(async (browser, start, stopServer) => {
     const [alice, bob] = [await browser.stranger(), await browser.stranger()];
 
     await alice.open(start);
     assert.equal(await alice.read(`Object.keys(localStorage).filter((name) => /secret/i.test(name)).length`), 0, 'nobody gets a key without asking for it');
-    await alice.click('[data-do=choose-key]');
-    await alice.click('[data-go=password]');
-    await alice.click('#password');
-    await alice.type('correct horse battery staple');
-    await alice.click('[data-form=password] [type=submit]');
-    const link = await alice.until<string>(READY);
+    const link = await setPassword(alice);
     assert.ok(link.startsWith(`${start}#XPK_`), link);
 
     await bob.open(link);
@@ -47,8 +72,7 @@ test('a secret gets from one person to another, and the app also works without a
 
     // The key is still there, and everything else comes from the copy in the browser.
     await alice.until('navigator.serviceWorker.ready.then(({ active }) => active?.state === "activated")');
-    server.close();
-    server.closeAllConnections();
+    stopServer();
     await alice.open(`${start}docs/`);
     assert.equal(await alice.read(`document.querySelector('#quickstart') !== null`), true);
     await alice.open(start);
@@ -58,10 +82,41 @@ test('a secret gets from one person to another, and the app also works without a
     await alice.type('For later');
     await alice.click('[data-action]');
     assert.ok((await alice.until<string>(DONE)).startsWith(`${start}#XCT_`));
-  } finally {
-    await browser.close();
-    server.close();
-    server.closeAllConnections();
-    remove();
-  }
-});
+  }),
+);
+
+test('a file becomes a download if somebody closes the dialog for saving', options, () =>
+  visit(async (browser, start) => {
+    const downloads = mkdtempSync(join(tmpdir(), 'xipher-downloads-'));
+    try {
+      const alice = await browser.stranger(downloads);
+      await alice.open(start);
+      await setPassword(alice);
+      await alice.click('#tab-work');
+      // Nobody can use a real dialog here. This one gets closed right away.
+      await alice.read(`void (window.showSaveFilePicker = () => Promise.reject(new DOMException('Closed', 'AbortError')))`);
+
+      /** Drops a file on the page, and waits for the download. */
+      const convert = async (name: string, content: Buffer, result: string): Promise<Buffer> => {
+        await alice.read(`(() => {
+          const data = new DataTransfer();
+          data.items.add(new File([Uint8Array.from(atob('${content.toString('base64')}'), (letter) => letter.charCodeAt(0))], '${name}'));
+          document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+        })()`);
+        await alice.click('[data-action]');
+        await alice.until(`document.querySelector('[data-work]').dataset.stage === 'done'`);
+        assert.match(await alice.read('document.querySelector("[data-note]").textContent'), /in your downloads/);
+        for (let tries = 0; !existsSync(join(downloads, result)) && tries < 200; tries++) await sleep(50);
+        await alice.click('[data-do=reset]');
+        return readFileSync(join(downloads, result));
+      };
+      const letter = Buffer.from('Meet me at seven. 🔑\n'.repeat(10_000));
+      const sealed = await convert('letter.txt', letter, 'letter.txt.xipher');
+      assert.ok(sealed.length > letter.length && !sealed.includes('Meet me'));
+      assert.deepEqual(await convert('letter.txt.xipher', sealed, 'letter.txt'), letter);
+      assert.deepEqual(alice.problems, []);
+    } finally {
+      rmSync(downloads, { recursive: true, force: true });
+    }
+  }),
+);

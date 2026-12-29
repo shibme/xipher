@@ -1,7 +1,7 @@
 import { confirmOn } from '../src/client/copy.ts';
 import { calm, glide, one, replay, wave } from '../src/client/dom.ts';
 import { isCiphertext, joinLines, PENDING } from './address.ts';
-import { chooseTarget, sizeInWords } from './files.ts';
+import { chooseTarget, prepareDownload, sizeInWords, type Target } from './files.ts';
 import { chooseKey, ensureKey } from './keys.ts';
 import { here } from './place.ts';
 import { sheaf } from './sheaf.ts';
@@ -38,6 +38,8 @@ let transfer: Transfer | undefined;
 let drawFile: ((progress: number) => void) | undefined;
 /** The key didn't fit. */
 let isLocked = false;
+/** Somebody is choosing a key, or a place for a file. A second click must not start everything again. */
+let isChoosing = false;
 
 const isRunning = (): boolean => Boolean(transfer && !transfer.isEnded());
 const LABELS: Record<Stage, Record<Mode, string>> = {
@@ -116,6 +118,7 @@ function take(next: File): void {
   one('[data-file-note]', parcel).textContent = sizeInWords(next.size);
   replay(parcel, 'landing');
   action.focus({ preventScroll: true });
+  prepareDownload().catch(() => undefined);
 }
 
 /** Puts ciphertext in, for example from a link. */
@@ -125,10 +128,12 @@ export function fill(ciphertext: string): void {
   fit();
 }
 
-function fail(words: string, error: unknown): void {
+const AGAIN = 'That didn’t work. Reload the page and try it again.';
+/** Everything stays as it was before. If it was the key, somebody can choose another one. */
+function fail(words: string, error: unknown, isKey = mode === 'decrypt'): void {
   console.error(error);
   stage = 'input';
-  isLocked = mode === 'decrypt';
+  isLocked = isKey;
   paint();
   say(words, 'bad');
   replay(paper, 'shaken');
@@ -190,10 +195,27 @@ function outcome(): [string, Tone] {
 
 /* Files */
 
-async function runFile(key: string, input: File): Promise<void> {
+function fileOutcome({ isDownload }: Target): string {
+  if (mode === 'decrypt') return isDownload ? 'Decrypted. The file is in your downloads.' : 'Decrypted, right here in your browser.';
+  if (!receiver) return isDownload ? 'Encrypted. The file is in your downloads, and your key opens it again.' : 'Encrypted. Your key opens this file again.';
+  const to = receiver.name ? ` to ${receiver.name}` : ' back';
+  return isDownload ? `Encrypted. The file is in your downloads. Now send it${to}.` : `Encrypted. Now send this file${to}.`;
+}
+
+/** Says what went wrong. Not every problem is one of the key. */
+async function failFile(input: File, target: Target, error: unknown): Promise<void> {
+  const isReadable = await input.slice(0, 1).arrayBuffer().then(
+    () => true,
+    () => false,
+  );
+  if (target.isBroken()) fail(target.isDownload ? 'The download stopped before it was complete.' : 'The file could not be saved. Is there enough room for it?', error, false);
+  else if (!isReadable) fail('The file has changed or moved in the meantime. Start over and choose it again.', error, false);
+  else if (mode === 'decrypt') fail('Your key doesn’t open this file. It was encrypted for another key, or it is damaged.', error);
+  else fail(receiver ? 'That didn’t work. Is the link that you opened complete?' : AGAIN, error);
+}
+
+async function runFile(key: string, input: File, target: Target): Promise<void> {
   const isEncrypting = mode === 'encrypt';
-  const target = await chooseTarget(isEncrypting ? `${input.name}.xipher` : input.name.replace(/\.xipher$/, '') || 'decrypted', isEncrypting);
-  if (!target) return;
   const clean = async (): Promise<void> => {
     await target.output.abort().catch(() => undefined);
     await target.drop().catch(() => undefined);
@@ -219,7 +241,7 @@ async function runFile(key: string, input: File): Promise<void> {
       stage = 'done';
       paint();
       one('[data-file-name]', parcel).textContent = target.name;
-      say(isEncrypting ? (receiver ? `Encrypted. Now send this file${receiver.name ? ` to ${receiver.name}` : ' back'}.` : 'Encrypted. Your key opens this file again.') : 'Decrypted, right here in your browser.', 'good');
+      say(fileOutcome(target), 'good');
       wave(isEncrypting ? 'locked' : 'open', parcel);
     } else if (status === 'CANCELLED') {
       drawFile?.(0);
@@ -228,7 +250,7 @@ async function runFile(key: string, input: File): Promise<void> {
       say('Cancelled. Nothing was saved.');
     } else {
       drawFile?.(0);
-      fail(isEncrypting ? 'That didn’t work. Is there enough room to save the file?' : 'Your key doesn’t open this file. It was encrypted for another key, or it is damaged.', status);
+      await failFile(input, target, status);
     }
   };
   transfer = isEncrypting ? new FileEncrypter(key, input, target.output, false, report) : new FileDecrypter(key, input, target.output, report);
@@ -243,11 +265,21 @@ async function runFile(key: string, input: File): Promise<void> {
 
 /** Encrypts or decrypts what is there. Without a click, it never opens a dialog. */
 export async function run(isQuiet = false): Promise<void> {
-  if (stage !== 'input' || (!file && !text.value.trim())) return;
-  const key = await findKey(isQuiet).catch((error: unknown) => fail('That didn’t work. Reload the page and try it again.', error));
-  if (!key) return;
-  if (file) await runFile(key, file);
-  else await runText(key);
+  const input = file;
+  if (isChoosing || stage !== 'input' || (!input && !text.value.trim())) return;
+  isChoosing = true;
+  try {
+    const key = await findKey(isQuiet);
+    if (!key) return;
+    const isEncrypting = mode === 'encrypt';
+    const target = input && (await chooseTarget(isEncrypting ? `${input.name}.xipher` : input.name.replace(/\.xipher$/, '') || 'decrypted', isEncrypting));
+    // From here on, the panel shows that it is busy.
+    void (input && target ? runFile(key, input, target) : runText(key));
+  } catch (error) {
+    fail(AGAIN, error, false);
+  } finally {
+    isChoosing = false;
+  }
 }
 
 /* What people do */

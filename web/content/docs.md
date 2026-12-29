@@ -169,10 +169,11 @@ You can turn it off and on at any time. Your secret key or password stays the sa
 
 ### Files
 
-Drop a file on the text field, or press **Pick a file**. The app reads and encrypts it piece by piece, so it can be larger than the memory of your device.
+Drop a file anywhere on the page, or press **Pick a file**. The app reads and encrypts it piece by piece, so it can be larger than the memory of your device. Only Safari saves a file as a whole, so there the result has to fit into memory.
 
 - Encrypted files end with `.xipher`.
-- To decrypt one, drop it on the same field and press **Decrypt**.
+- To decrypt one, drop it on the page as well and press **Decrypt**.
+- If your browser can ask where to save the result, it does. If you close that dialog, or if there is none, the file goes to your downloads.
 
 <a id="cli"></a>
 
