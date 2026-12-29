@@ -15,6 +15,8 @@ export interface Section {
   codes: Tokens.Code[];
   /** What the rows of its tables are about, and what they say. */
   rows: [name: string, text: string][];
+  /** What others call it. Only the search knows these words. */
+  also: string[];
   children: Section[];
 }
 
@@ -156,9 +158,9 @@ export function parseDocument(markdown: string, widgets: Record<string, Widget> 
         const { markup, used } = widget(tokens.slice(index + 1).filter(({ type }) => type !== 'space'));
         parts.push(markup);
         for (let left = used; left > 0; ) if (tokens[++index]?.type !== 'space') left--;
-      } else if (directive) {
+      } else if (directive && directive !== 'also') {
         throw new Error(`Nobody knows what <!-- ${directive} --> means`);
-      } else {
+      } else if (!directive) {
         parts.push(renderToken(token));
       }
     }
@@ -188,6 +190,7 @@ export function parseDocument(markdown: string, widgets: Record<string, Widget> 
         text: plain(own.map((token) => (token.type === 'html' || token.type === 'table' ? '' : marked.parser([token]).replace(/<figcaption>.*?<\/figcaption>/g, '').replace(/<\/(p|li|figure)>/g, ' '))).join(' ')),
         codes: own.filter((token): token is Tokens.Code => token.type === 'code'),
         rows: own.flatMap((token) => (token.type === 'table' ? (token as Tokens.Table).rows.map((cells): [string, string] => [plain(marked.Parser.parseInline(cells[0]!.tokens)), cells.slice(1).map(({ tokens: cell }) => plain(marked.Parser.parseInline(cell))).join(' ').trim()]) : [])),
+        also: own.flatMap((token) => (token.type === 'html' && token.raw.match(DIRECTIVE)?.[1] === 'also' ? token.raw.match(DIRECTIVE)![2]!.split(/\s*,\s*/) : [])),
         children: buildSections(inside, level + 1),
       };
     });
@@ -214,4 +217,4 @@ export function parseDocument(markdown: string, widgets: Record<string, Widget> 
 export const flatten = (sections: Section[]): Section[] => sections.flatMap((section) => [section, ...flatten(section.children)]);
 
 /** The document for agents and other readers of plain Markdown: without the marks for this site. */
-export const cleanMarkdown = (markdown: string): string => markdown.replace(/^<!-- (?:\/?tabs|widget:.*) -->\n\n?/gm, '');
+export const cleanMarkdown = (markdown: string): string => markdown.replace(/^<!-- (?:\/?tabs|(?:widget|also):.*) -->\n\n?/gm, '');

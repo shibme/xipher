@@ -1,66 +1,47 @@
 import { escape } from '../html.ts';
-import { iconMarkup } from './symbols.ts';
 import { calm, one } from './dom.ts';
+import { entriesOf, otherName, placeOf, search, startOf, type Answer, type Entry, type Heading } from './match.ts';
+import { iconMarkup } from './symbols.ts';
 import { openTabAround } from './tabs.ts';
-
-/** A heading, or a row of a table below it, such as an option. */
-interface Entry {
-  id: string;
-  title: string;
-  part: string;
-  text: string;
-  isRow?: boolean;
-}
-type Heading = Omit<Entry, 'isRow'> & { rows: [name: string, text: string][] };
 
 const FIRST = ['quickstart', 'web-keys', 'cli-install', 'cli-encrypt', 'keyref-hosting', 'xkms-overview', 'limits'];
 
 let dialog: HTMLDialogElement | undefined;
 let entries: Entry[] = [];
-let words: string[] = [];
+let answer: Answer = { query: '', words: [], entries: [] };
 let chosen = 0;
 let home = '';
+let lit = 0;
 
-const wordsOf = (text: string): string[] => text.toLowerCase().split(/\s+/).filter(Boolean);
-const quote = (text: string): string => text.replace(/[^\w\s]/g, '\\$&');
-
-function rank({ title, part, text, isRow }: Entry, query: string): number {
-  const [name, all] = [title.toLowerCase(), `${title} ${part} ${text}`.toLowerCase()];
-  if (!words.every((word) => all.includes(word))) return 0;
-  let score = (all.includes(query) ? 30 : 0) - (isRow ? 25 : 0);
-  if (name.includes(query)) score += 60;
-  if (name === query) score += 50;
-  for (const word of words) {
-    if (new RegExp(`(^|[^a-z])${quote(word)}`).test(name)) score += 34;
-    else if (name.includes(word)) score += 16;
-    score += Math.min(6, all.split(word).length - 1);
-  }
-  return Math.max(1, score - Math.min(8, title.length / 10));
+/** Lights up the words that were searched for. */
+function mark(text: string): string {
+  if (!answer.words.length) return escape(text);
+  const words = answer.words.map((word) => (word.length < 4 ? '(?<![\\p{L}\\d])' : '') + word.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'));
+  return text
+    .split(new RegExp(`(${words.join('|')})`, 'giu'))
+    .map((piece, index) => (index % 2 ? `<mark>${escape(piece)}</mark>` : escape(piece)))
+    .join('');
 }
 
-const mark = (text: string): string => (words.length ? escape(text).replace(new RegExp(words.map((word) => quote(escape(word))).join('|'), 'gi'), '<mark>$&</mark>') : escape(text));
-
-function excerpt({ text }: Entry, query: string): string {
+function excerpt(entry: Entry): string {
+  const { text } = entry;
+  const other = otherName(entry, answer);
+  if (other) return `<mark>${escape(other)}</mark> · ${mark(text.slice(0, 130))}`;
   const lower = text.toLowerCase();
-  const found = [query, ...words].map((word) => (word ? lower.indexOf(word) : 0)).find((position) => position >= 0) ?? 0;
+  const found = [answer.query, ...answer.words].map((word) => placeOf(lower, word)).find((position) => position >= 0) ?? 0;
   const start = Math.max(0, text.lastIndexOf(' ', Math.max(0, found - 34)) + 1);
   return `${start > 0 ? '… ' : ''}${mark(text.slice(start, start + 150))}`;
 }
 
 function show(): void {
-  const query = one<HTMLInputElement>('input', dialog).value.trim().toLowerCase();
-  words = wordsOf(query);
-  const results = words.length
-    ? entries
-        .map((entry) => [rank(entry, query), entry] as const)
-        .filter(([score]) => score > 0)
-        .sort(([a], [b]) => b - a)
-        .slice(0, 14)
-        .map(([, entry]) => entry)
-    : FIRST.map((id) => entries.find((entry) => entry.id === id)!).filter(Boolean);
+  const typed = one<HTMLInputElement>('input', dialog).value.trim().toLowerCase();
+  answer = search(entries, typed);
+  const isEmpty = !typed;
+  const results = isEmpty ? FIRST.map((id) => entries.find((entry) => entry.id === id)!).filter(Boolean) : answer.entries;
+  const title = isEmpty ? 'Often needed' : results.length && answer.query !== typed ? `Results for <b>${escape(answer.query)}</b>` : '';
   one('.search-results', dialog).innerHTML =
-    (words.length ? '' : '<p class="search-title">Often needed</p>') +
-      results.map((entry, index) => `<a href="${home}docs/#${entry.id}" id="result-${index}" role="option" tabindex="-1" aria-selected="false"${entry.isRow ? ` data-row="${escape(entry.title)}"` : ''}><strong><span>${mark(entry.title)}</span><small>${escape(entry.part)}</small></strong><p>${excerpt(entry, query)}</p></a>`).join('') ||
+    (title && `<p class="search-title">${title}</p>`) +
+      results.map((entry, index) => `<a href="${home}docs/#${entry.id}" id="result-${index}" role="option" tabindex="-1" aria-selected="false"${entry.isRow ? ` data-row="${escape(entry.title)}"` : ''}><strong><span>${mark(entry.title)}</span><small>${escape(entry.part)}</small></strong><p>${excerpt(entry)}</p></a>`).join('') ||
     '<p class="search-empty">Nothing found. Try another word.</p>';
   choose(0);
 }
@@ -85,7 +66,8 @@ function close(): void {
 
 /** Goes to the section, and lights up the words that were searched for. */
 function visit(link: HTMLAnchorElement): void {
-  const query = link.dataset.row ?? one<HTMLInputElement>('input', dialog).value.trim();
+  const query = link.dataset.row ?? answer.query;
+  const words = link.dataset.row ? [] : answer.words.filter((word) => word.length > 2);
   dialog!.close();
   const target = link.pathname === location.pathname ? document.getElementById(link.hash.slice(1)) : null;
   if (!target) {
@@ -95,23 +77,27 @@ function visit(link: HTMLAnchorElement): void {
   history.pushState(null, '', link.hash);
   dispatchEvent(new HashChangeEvent('hashchange'));
   const section = target.closest('section') ?? target;
-  const range = query ? find(section, query.toLowerCase()) : undefined;
+  const range = query ? find(section, [query.toLowerCase(), ...words]) : undefined;
   const parent = range?.startContainer.parentElement;
   if (parent) openTabAround(parent);
   const isNear = range && range.getBoundingClientRect().top - target.getBoundingClientRect().top < innerHeight * 0.6;
   (range && !isNear ? parent! : target).scrollIntoView({ block: range && !isNear ? 'center' : 'start', behavior: calm.matches ? 'instant' : 'smooth' });
-  if (range && 'highlights' in CSS) {
+  if (!('highlights' in CSS)) return;
+  clearTimeout(lit);
+  CSS.highlights.delete('found');
+  if (range) {
     CSS.highlights.set('found', new Highlight(range));
-    setTimeout(() => CSS.highlights.delete('found'), 4500);
+    lit = window.setTimeout(() => CSS.highlights.delete('found'), 4500);
   }
 }
 
-function find(section: Element, query: string): Range | undefined {
+/** The first place in a section where one of these texts starts a word. */
+function find(section: Element, texts: string[]): Range | undefined {
   const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
-  for (const text of [query, ...wordsOf(query)]) {
+  for (const text of texts) {
     walker.currentNode = section;
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const start = node.textContent!.toLowerCase().indexOf(text);
+      const start = startOf(node.textContent!.toLowerCase(), text);
       if (start < 0) continue;
       const range = document.createRange();
       range.setStart(node, start);
@@ -171,7 +157,7 @@ export async function openSearch(address: string): Promise<void> {
   one<HTMLInputElement>('input', dialog).select();
   if (!entries.length) {
     const headings = (await (await fetch(document.body.dataset.index!)).json()) as Heading[];
-    entries = headings.flatMap(({ rows, ...heading }) => [heading, ...rows.map(([name, text]) => ({ id: heading.id, title: name, part: heading.title, text, isRow: true }))]);
+    entries = entriesOf(headings);
   }
   show();
 }

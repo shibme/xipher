@@ -1,3 +1,4 @@
+import type { Heading } from '../client/match.ts';
 import { html, raw, type Html } from '../html.ts';
 import { icon, type IconName } from '../icons.ts';
 import type { Page } from '../layout.ts';
@@ -85,6 +86,6 @@ ${document.parts.map(section)}
   };
 }
 
-/** What the search looks through: every heading, with its text and the rows of its tables. */
-export const searchIndex = (document: Document): string =>
-  JSON.stringify(document.parts.flatMap((part) => flatten([part]).map(({ id, title, text, rows, level }) => ({ id, title, part: level === 2 ? '' : part.title, text, rows }))));
+/** What the search looks through: every heading, with its text, its other names and the rows of its tables. */
+export const searchIndex = (document: Document): Heading[] =>
+  document.parts.flatMap((part) => flatten([part]).map(({ id, title, text, also, rows, level }) => ({ id, title, part: level === 2 ? '' : part.title, text, ...(also.length > 0 && { also }), rows })));

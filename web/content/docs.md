@@ -32,6 +32,8 @@ Xipher comes in several forms. They all speak the same format, so what one of th
 
 ### Keys and ciphertext
 
+<!-- also: terms, glossary, secret key, private key, XSK, XPK, XCT -->
+
 Everything that Xipher hands you is a piece of text, and its first letters say what it is:
 
 | It starts with | It is | What to do with it |
@@ -63,6 +65,8 @@ Only ever give away the public key. Nobody needs your secret key or your passwor
 
 ## Quick start
 
+<!-- also: getting started, tutorial, example -->
+
 <!-- tabs -->
 
 **In the browser**
@@ -89,6 +93,8 @@ xipher decrypt text -c "XCT_..."
 
 ## Web app
 
+<!-- also: browser, website, PWA -->
+
 The app at [xipher.org](https://xipher.org) does all of its work on your device, with the same code as the command line, compiled to WebAssembly. Your text, your files and your secret key never leave the browser.
 
 > [!TIP]
@@ -97,6 +103,8 @@ The app at [xipher.org](https://xipher.org) does all of its work on your device,
 <a id="web-receive"></a>
 
 ### Receive a secret
+
+<!-- also: share a link -->
 
 Below **Receive** you find your link. It contains your public key and, if you have set one, your name. Whoever opens it can encrypt something that only you can read.
 
@@ -124,6 +132,8 @@ Short results become a link that decrypts itself when the receiver opens it. Lon
 
 ### Keys and passwords
 
+<!-- also: passphrase, import a key -->
+
 The app never creates a key behind your back. When something needs one, it asks you to choose:
 
 - **Passkey**: your device creates the key each time, after your fingerprint, your face or your PIN. Nothing is stored. See [passkeys](#web-passkeys).
@@ -142,6 +152,8 @@ With a new key, you also get a new link. What was encrypted for the old one can 
 
 ### Passkeys
 
+<!-- also: fingerprint, biometrics, FIDO2, WebAuthn, YubiKey, security key -->
+
 With a passkey, Touch ID, Face ID, Windows Hello or your password manager takes the place of a typed password. The passkey calculates a secret value of 32 bytes that never changes (the PRF extension of WebAuthn), and Xipher expands it to its 64-byte seed with HKDF-SHA-256. The same passkey always leads to the same key.
 
 Choose **Passkey** and create a new one, or use one that you already have.
@@ -149,6 +161,8 @@ Choose **Passkey** and create a new one, or use one that you already have.
 <a id="stay-unlocked"></a>
 
 #### Nothing is stored
+
+<!-- also: lock, log out, localStorage -->
 
 The key from a passkey is never written to the browser's storage. It only exists in memory, in the tab that you have open. After you close or reload the tab, the app asks for the passkey again as soon as it needs the key.
 
@@ -158,6 +172,8 @@ The key from a passkey is never written to the browser's storage. It only exists
 <a id="post-quantum"></a>
 
 ### Post-quantum encryption
+
+<!-- also: PQC, Kyber, quantum computer, quantum-safe -->
 
 Below your link is a switch for post-quantum encryption, and it is on by default. Then two methods protect everything that is encrypted for you: X25519, which is well proven, and ML-KEM-1024 (FIPS 203), which also withstands quantum computers. Somebody would have to break both.
 
@@ -169,6 +185,8 @@ You can turn it off and on at any time. Your secret key or password stays the sa
 
 ### Files
 
+<!-- also: attachment, large file, StreamSaver -->
+
 Drop a file anywhere on the page, or press **Pick a file**. The app reads and encrypts it piece by piece, so it can be larger than the memory of your device. Only Safari saves a file as a whole, so there the result has to fit into memory.
 
 - Encrypted files end with `.xipher`.
@@ -179,11 +197,15 @@ Drop a file anywhere on the page, or press **Pick a file**. The app reads and en
 
 ## Command line
 
+<!-- also: CLI, terminal, console, shell -->
+
 Every command explains itself with `--help`.
 
 <a id="cli-install"></a>
 
 ### Installation
+
+<!-- also: update, upgrade, uninstall, remove, Mac, Ubuntu, Debian, winget, container, Podman -->
 
 <!-- tabs -->
 
@@ -240,9 +262,13 @@ docker run --rm -v $PWD:/data -it shibme/xipher help
 
 The install scripts compare what they download with the checksums of the release. Then they put the program into `.xipher/bin` in your home folder. On Windows, they also add this folder to your `Path`.
 
+To update Xipher later, run the script again. To remove it, delete the folder `.xipher`.
+
 <a id="cli-download"></a>
 
 #### Download it yourself
+
+<!-- also: binary, archive, Raspberry Pi, SHA-256 -->
 
 Each archive contains the program, and completions for Bash, Zsh and Fish:
 
@@ -263,6 +289,8 @@ All the other versions are on the page with the [releases](https://github.com/sh
 <a id="cli-keygen"></a>
 
 ### Create keys
+
+<!-- also: keygen, generate, key pair -->
 
 ```bash
 # The public key for a password. Xipher asks for it.
@@ -354,6 +382,8 @@ cat backup.tar.xipher | xipher decrypt stream > backup.tar
 
 ### Use the key from your browser
 
+<!-- also: web-auth, sign in -->
+
 If your key lives in the browser, as a passkey for example, the command line can get it from there. You don't have to type or paste anything. Add `--web-auth`, or `-w`:
 
 ```bash
@@ -383,6 +413,8 @@ xipher decrypt text --web-auth --xipher-url "https://xipher.example.com" -c "XCT
 <a id="cli-env"></a>
 
 ### Scripts and JSON
+
+<!-- also: CI, CD, pipeline, cron, automation, stdin, environment variables -->
 
 Scripts and pipelines can't answer questions, so they have to know the key from the start. Where it comes from depends on the command:
 
@@ -415,6 +447,8 @@ xipher version
 <a id="keyref-overview"></a>
 
 ## Key references
+
+<!-- also: DNS, domain, URL -->
 
 A public key is long and nobody can remember it. So wherever Xipher wants a public key, you can also give it an **HTTPS address** that serves the key. Then your domain is all that others need to know:
 
@@ -473,6 +507,8 @@ https://your-domain/.well-known/xipher
 
 ### Publish your key
 
+<!-- also: host a key, own domain, well-known, CORS -->
+
 Put the file at `/.well-known/xipher` on any host for static files, such as GitHub Pages, Cloudflare Pages, S3 or your own server. For several people on one domain, use `/<name>/.well-known/xipher` and share `example.com/<name>`.
 
 > [!WARNING]
@@ -489,6 +525,8 @@ The command line and the libraries don't need the header.
 
 ## Credential providers
 
+<!-- also: SSO, single sign-on, identity provider, OAuth, enterprise, company -->
+
 A credential provider signs people in and gives them their Xipher key. That way an organization can hand every member a key that is the same on all of their devices. [Xipher KMS](#xkms-overview) is a provider that you can run yourself, and this part describes how to build one of your own.
 
 > [!WARNING]
@@ -497,6 +535,8 @@ A credential provider signs people in and gives them their Xipher key. That way 
 <a id="provider-flow"></a>
 
 ### The exchange
+
+<!-- also: redirect, handshake -->
 
 It works like signing in with OAuth, but at the end there is a key instead of a token. The browser creates a pair of keys for this one exchange, so only this browser can open the answer, even if somebody else sees the address.
 
@@ -653,6 +693,8 @@ https://xipher.org/#xe=denied&state=Yk9f...Q
 
 ### Rules for safe providers
 
+<!-- also: phishing, open redirect -->
+
 - **Only allow callbacks that you know.** Treat `xcb` like the `redirect_uri` of OAuth. Otherwise, somebody could trick your provider into sealing a key for them. Refuse unknown addresses with `#xe=callback`.
 - **Always seal the key** with the public key from the request. Never put a secret key into an address as it is.
 - **Answer in the fragment**, never in a query parameter.
@@ -664,6 +706,8 @@ The app never loads anything from your provider in the background. It only opens
 <a id="xkms-overview"></a>
 
 ## Xipher KMS
+
+<!-- also: XKMS, SSO, OIDC, single sign-on, Okta, Keycloak, Entra ID, Azure AD, SAML, LDAP, key management, enterprise, company -->
 
 Xipher KMS, or XKMS, is a [credential provider](#provider-overview) that you run yourself. People and services sign in with the identity provider that you already have, such as Google, Okta, Keycloak or Dex (anything that speaks OpenID Connect), and get their Xipher key.
 
@@ -683,6 +727,8 @@ xipher kms --config /path/to/xkms.yaml
 <a id="xkms-config"></a>
 
 ### Configuration
+
+<!-- also: xkms.yaml, settings, proxy, TLS -->
 
 There is one YAML file. This one shows every setting:
 
@@ -770,6 +816,8 @@ xipher_urls:
 <a id="xkms-seed"></a>
 
 ### Drop in the seed
+
+<!-- also: master key, root of trust, HashiCorp Vault, Azure Key Vault, AWS KMS, PKCS#11, TPM, secret manager -->
 
 All keys come from one master seed. Something has to put it into the file `seed_file` before XKMS starts, and what that is doesn't matter to XKMS: a KMS, an HSM, a secret manager or a script of your own. XKMS reads the file, keeps the seed in memory, and **deletes the file** as soon as it is ready.
 
@@ -892,6 +940,8 @@ If the start fails, for example because an identity provider doesn't answer, the
 
 ### How people and services sign in
 
+<!-- also: login, SSO, JWT, bearer, machine identity -->
+
 - **People, in the browser.** `/login` starts the sign-in. If there is more than one identity provider, a page asks which one. After that, a page shows who they are signed in as, and they choose the key they want.
 - **Services, with a token.** A service sends its OpenID Connect token in a header (`Authorization: Bearer …`). XKMS checks it against each identity provider and takes the first one that fits. No browser is involved.
 
@@ -904,6 +954,8 @@ Each identity provider only gives out the kinds of keys that have a claim in its
 <a id="xkms-api-docs"></a>
 
 ### API documentation
+
+<!-- also: Swagger, REST, OpenAPI -->
 
 Every XKMS describes its own API, so the description always fits the version that you run:
 
@@ -1004,6 +1056,8 @@ If `xipher_urls.default` is set, they can also just open `https://xkms.example.c
 
 ### Run it on Kubernetes
 
+<!-- also: k8s, Helm chart, EKS, GKE, AKS, OpenShift -->
+
 There is a Helm chart. It turns its values into the configuration file.
 
 ```bash
@@ -1053,6 +1107,8 @@ config:
 ```
 
 #### Bring in the seed
+
+<!-- also: External Secrets, init container, sidecar -->
 
 The chart mounts a volume named `xipher-run` that only exists in memory. Let an init container [drop the seed](#xkms-seed) in there, as `/var/run/xkms/seed`. Any image that can get your seed will do:
 
@@ -1117,6 +1173,8 @@ If you set `config.seed_fingerprint`, an update with a wrong seed can't do any h
 
 #### Make it reachable
 
+<!-- also: ingress, load balancer, reverse proxy, HTTPS -->
+
 Use an Ingress or an HTTPRoute, but not both. The service listens on port 8080.
 
 <!-- tabs -->
@@ -1158,11 +1216,15 @@ httpRoute:
 
 ## Libraries
 
+<!-- also: SDK, API, package -->
+
 All of them read and write the same format as the command line and the web app.
 
 <a id="lib-install"></a>
 
 ### Go
+
+<!-- also: golang -->
 
 ```bash
 go get -u xipher.org/xipher
@@ -1223,6 +1285,8 @@ imported, _ := xipher.ParseSecretKeyStr(keyStr) // and back
 
 #### Large data
 
+<!-- also: streaming, io.Reader -->
+
 Streams need little memory, however much data there is:
 
 ```go
@@ -1236,6 +1300,8 @@ err = secretKey.DecryptStream(dst, src)
 <a id="lib-rust"></a>
 
 ### Rust
+
+<!-- also: cargo, crate -->
 
 ```bash
 cargo add xipher
@@ -1259,6 +1325,8 @@ The full reference is on [docs.rs](https://docs.rs/xipher).
 <a id="wasm"></a>
 
 ### JavaScript and WebAssembly
+
+<!-- also: JS, TypeScript, Node.js, npm, WASM, React -->
 
 Download `xipher_js_wasm.zip` from the [latest release](https://github.com/shibme/xipher/releases/latest) and put its two files on your website. Every function returns an object with either a `result` or an `error`.
 
@@ -1299,6 +1367,8 @@ console.log(opened.result); // "Hello, World!"
 <a id="lib-c"></a>
 
 ### C and other languages
+
+<!-- also: Python, Java, C++, C#, .NET, Ruby, PHP, Swift, Kotlin, FFI, DLL, dylib, shared library -->
 
 Every [release](https://github.com/shibme/xipher/releases/latest) also has a shared library for Linux, macOS and Windows, together with its header `xipher.h`. Every language that can call C can use it.
 
@@ -1341,6 +1411,8 @@ cl main.c xipher.lib
 
 ## GitHub Action
 
+<!-- also: CI, CD, workflow, pipeline, runner -->
+
 The action installs the command line, so that all the steps after it can use it:
 
 ```yaml
@@ -1361,6 +1433,8 @@ Now the repository can contain the encrypted file, and GitHub only needs to know
 <a id="selfhost"></a>
 
 ## Host the web app yourself
+
+<!-- also: self-host, on-premises, air-gapped, intranet, own server, nginx -->
 
 The web app is a folder with static files. Download [`xipher-web.zip`](https://github.com/shibme/xipher/releases/latest/download/xipher-web.zip) from the latest release, unpack it and serve it from wherever you like:
 
@@ -1389,6 +1463,8 @@ The same files also work on GitHub Pages, Cloudflare Pages, S3 and every other h
 
 ## Security
 
+<!-- also: encryption, algorithm, safe -->
+
 What protects your data:
 
 - **XChaCha20-Poly1305** encrypts it and notices every change.
@@ -1400,6 +1476,8 @@ The [architecture](#arch-overview) has the details.
 <a id="limits"></a>
 
 ### What Xipher can't do for you
+
+<!-- also: forward secrecy, PFS, signature, sender, threat model, limitations, authenticity -->
 
 - **It can't make a weak password strong.** Somebody who has your public key can try passwords. Take a long one, or a random key.
 - **It can't bring back a lost key.** Nobody has a copy.
@@ -1414,6 +1492,8 @@ Compression can also give something away, because the size of the result depends
 <a id="report"></a>
 
 ### Report a problem
+
+<!-- also: vulnerability, CVE, bug, disclosure, audit -->
 
 > [!WARNING]
 > This project is experimental.
@@ -1436,6 +1516,8 @@ Xipher combines two steps, like most modern encryption. A key exchange agrees on
 <a id="arch-primitives"></a>
 
 ### Building blocks
+
+<!-- also: AES, GCM, RSA, algorithms, cipher, ChaCha20, elliptic curve -->
 
 | Purpose | Algorithm | Details |
 | --- | --- | --- |
@@ -1463,6 +1545,8 @@ A secret key that comes from a password can't be exported. You only get its publ
 <a id="arch-format"></a>
 
 ### Data format
+
+<!-- also: wire format, header, overhead, bytes, specification, versions -->
 
 A ciphertext starts with everything that is needed to decrypt it, except for the key. What that is depends on what it was encrypted with:
 
@@ -1506,6 +1590,8 @@ Messages from version 1.32.3, which used the counter for small messages as well,
 
 ### Security analysis
 
+<!-- also: brute force, Grover, proof -->
+
 - **Secrecy and integrity.** Every chunk has a tag that is checked before anything of it is used. A changed message is noticed at once, not only at its end.
 - **A new key for every message.** Encryption with a public key uses a new one-time key each time. Somebody who learns the key of one message can't read another one.
 - **Quantum computers.** X25519 alone would fall to Shor's algorithm. Together with ML-KEM-1024, a message stays safe as long as one of the two holds.
@@ -1520,29 +1606,43 @@ The standards behind it: FIPS 203 (ML-KEM), RFC 8439 (ChaCha20-Poly1305), RFC 77
 
 ### Do both sides need Xipher?
 
+<!-- also: account, sign up, register -->
+
 They need the web app, and that is only a website. Nobody has to install anything or create an account.
 
 ### Does anything go to a server?
+
+<!-- also: privacy, tracking, telemetry, analytics, cookies, logs, upload -->
 
 Nothing that you write, no file and no key. The website only delivers the app, and your browser does all the work. That is why it also works without a network.
 
 ### Where does the web app keep my key?
 
+<!-- also: stored, localStorage, IndexedDB, delete my key, forget my key -->
+
 A password or a secret key is saved in the storage of your browser, on your device, until the time that you have chosen runs out. A key from a passkey is never saved. None of them is ever sent to a server.
 
 ### Can I decrypt on another device?
+
+<!-- also: phone, iPhone, iPad, Android, iOS, mobile, sync, move my key -->
 
 Yes, with the same password, the same secret key, or a passkey that your devices share. A random secret key only exists where you created it, so keep a copy if you need it elsewhere.
 
 ### What if I lose my key?
 
+<!-- also: backup, recover, recovery, lost key, forgot password, reset password -->
+
 Then nobody can read what was encrypted for it, and nobody can bring it back. A password works again on every device, as long as you remember it. Of a random secret key, you have to keep a copy yourself.
 
 ### How do I know whose link I have?
 
+<!-- also: verify, trust, impersonate, phishing, fake link -->
+
 A link can contain a name, but whoever made it could write anything there. Ask the person in another way, or use the address of a website that you know. With [xipher.org/?xk=xipher.org](https://xipher.org/?xk=xipher.org), for example, you always write to whoever runs xipher.org. See [key references](#keyref-overview).
 
 ### How large can files be?
+
+<!-- also: file size, maximum, max size, gigabyte, GB -->
 
 There is no limit. Xipher works on them piece by piece, so your disk and your browser decide.
 
@@ -1552,11 +1652,15 @@ Yes, and the other way round. All forms of Xipher use the same format.
 
 ### What does it cost?
 
+<!-- also: price, free, license, open source, commercial use -->
+
 Nothing. Xipher is free software under the [MIT license](https://github.com/shibme/xipher/blob/main/LICENSE).
 
 <a id="agents"></a>
 
 ## For AI agents
+
+<!-- also: LLM, MCP, ChatGPT, Claude, Copilot -->
 
 This page is also one Markdown file, and everything that is made for machines points to it. It doesn't matter where an agent starts.
 

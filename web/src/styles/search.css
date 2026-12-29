@@ -112,6 +112,10 @@
   font-size: 0.8rem;
   font-weight: 600;
 }
+.search-title b {
+  color: var(--blue);
+  font-weight: 650;
+}
 .search .search-empty {
   padding: 30px 14px;
   font-size: 0.95rem;

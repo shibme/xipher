@@ -110,7 +110,7 @@ write('assets/fonts/mona-sans-license.txt', readFileSync(join(typeface, 'LICENSE
 
 const wasm = addWasm();
 const worker = writeAsset('worker.js', await bundleOne('app/worker.ts', wasm));
-const search = writeAsset('search.json', searchIndex(document));
+const search = writeAsset('search.json', JSON.stringify(searchIndex(document)));
 const scripts: Record<ScriptName, string> = {
   core: writeAsset('core.js', await joinClassic('xipher.js', 'datastore.js', 'passkey.js')),
   provider: writeAsset('provider.js', await joinClassic('provider.js')),

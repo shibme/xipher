@@ -60,7 +60,7 @@ sh rust/scripts/gen-capi-header.sh                     # regenerate C header (ne
 3. **`web/content/docs.md` is docs truth.** The page and the search are built from it. Never remove or rename an
    `<a id="…">` anchor: others link to them (`web/test/site.test.ts` knows all of them). `0.0.0` becomes the version.
    `<!-- widget: … -->` stands for a figure from `web/src/widgets.ts`. It takes the place of the text after it on the page, so the
-   text has to say the same.
+   text has to say the same. `<!-- also: … -->` below a heading lists other words that lead there in the search.
 4. **No secrets in the site.** `web/` is public and `web/static/.well-known/xipher` contains only a public key.
 5. **CSP stays strict.** Every page uses `default-src 'none'` without `unsafe-*` (`web/src/layout.ts`), so there are no inline
    scripts and no `style` attributes. The WASM module only runs in a worker. The KMS pages use per-request nonces.
