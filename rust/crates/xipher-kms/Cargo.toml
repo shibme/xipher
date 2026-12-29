@@ -27,6 +27,7 @@ getrandom.workspace = true
 libc.workspace = true
 
 [dev-dependencies]
+aws-lc-rs = "1"
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 getrandom.workspace = true

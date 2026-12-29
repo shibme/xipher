@@ -1,14 +1,18 @@
 use crate::config::OIDCProviderConfig;
 use crate::credential::{ENTITY_GROUP, ENTITY_SERVICE, ENTITY_USER};
+use jsonwebtoken::dangerous::insecure_decode_claims;
 use jsonwebtoken::jwk::JwkSet;
-use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
+use jsonwebtoken::{Algorithm, AlgorithmFamily, DecodingKey, Validation, decode, decode_header};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// An identity provider that doesn't answer in this time must not block a start, or a request, forever.
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(15);
+/// Clocks are never exactly the same, so a token may seem to come from the near future.
+const CLOCK_DIFFERENCE: u64 = 5 * 60;
 
 #[derive(Debug, Clone)]
 pub struct Identity {
@@ -24,6 +28,8 @@ struct Discovery {
     authorization_endpoint: String,
     token_endpoint: String,
     jwks_uri: String,
+    #[serde(default)]
+    id_token_signing_alg_values_supported: Vec<String>,
 }
 
 pub struct Authenticator {
@@ -31,8 +37,14 @@ pub struct Authenticator {
     pub authorization_endpoint: String,
     pub token_endpoint: String,
     pub jwks_uri: String,
+    /// How the provider calls itself in its tokens.
+    issuers: Vec<String>,
+    /// How the provider signs its tokens.
+    algorithms: Vec<Algorithm>,
     jwks: Mutex<Option<(JwkSet, Instant)>>,
     client_secret: String,
+    /// The provider doesn't take the client secret from the header.
+    wants_secret_in_form: AtomicBool,
     scopes: Vec<String>,
     http: reqwest::Client,
 }
@@ -86,34 +98,70 @@ impl Authenticator {
                 cfg.name
             ));
         }
+        Ok(Self::from_discovery(cfg, disc, client_secret, http))
+    }
+
+    fn from_discovery(
+        cfg: OIDCProviderConfig,
+        disc: Discovery,
+        client_secret: String,
+        http: reqwest::Client,
+    ) -> Self {
         let mut scopes = cfg.scopes.clone();
         if scopes.is_empty() {
             scopes = vec!["openid".into(), "profile".into(), "email".into()];
         }
-        Ok(Self {
+        let mut issuers = vec![if disc.issuer.is_empty() {
+            cfg.issuer_url.clone()
+        } else {
+            disc.issuer
+        }];
+        if issuers[0] == "https://accounts.google.com" {
+            // Google writes it both ways.
+            issuers.push("accounts.google.com".into());
+        }
+        let mut algorithms: Vec<Algorithm> = disc
+            .id_token_signing_alg_values_supported
+            .iter()
+            .filter_map(|name| name.parse().ok())
+            // For these, the client secret would be the key. XKMS only trusts keys that nobody but the provider has.
+            .filter(|algorithm: &Algorithm| algorithm.family() != AlgorithmFamily::Hmac)
+            .collect();
+        if algorithms.is_empty() {
+            let names = disc.id_token_signing_alg_values_supported.join(", ");
+            if !names.is_empty() {
+                eprintln!(
+                    "Warning: provider {:?} signs its tokens with {names}. XKMS can't check that, only RS256 to RS512, PS256 to PS512, ES256, ES384 and EdDSA.",
+                    cfg.name
+                );
+            }
+            algorithms.push(Algorithm::RS256);
+        }
+        Self {
             cfg,
             authorization_endpoint: disc.authorization_endpoint,
             token_endpoint: disc.token_endpoint,
             jwks_uri: disc.jwks_uri,
+            issuers,
+            algorithms,
             jwks: Mutex::new(None),
             client_secret,
+            wants_secret_in_form: AtomicBool::new(false),
             scopes,
             http,
-        })
+        }
     }
 
     #[cfg(test)]
     pub(crate) fn test_auth(cfg: OIDCProviderConfig) -> Self {
-        Self {
-            cfg,
+        let disc = Discovery {
+            issuer: String::new(),
             authorization_endpoint: "https://sso.example.com/authorize".into(),
             token_endpoint: "https://sso.example.com/token".into(),
             jwks_uri: "https://sso.example.com/jwks".into(),
-            jwks: Mutex::new(None),
-            client_secret: String::new(),
-            scopes: vec!["openid".into(), "profile".into(), "email".into()],
-            http: reqwest::Client::new(),
-        }
+            id_token_signing_alg_values_supported: Vec::new(),
+        };
+        Self::from_discovery(cfg, disc, String::new(), reqwest::Client::new())
     }
 
     pub fn auth_code_url(&self, state: &str) -> String {
@@ -136,22 +184,17 @@ impl Authenticator {
     }
 
     pub async fn exchange_code(&self, code: &str) -> Result<String, String> {
-        let mut params: Vec<(&str, String)> = vec![
-            ("client_id", self.cfg.client_id.clone()),
-            ("code", code.to_string()),
-            ("grant_type", "authorization_code".into()),
-            ("redirect_uri", self.cfg.redirect_uri.clone()),
-        ];
-        if !self.client_secret.is_empty() {
-            params.push(("client_secret", self.client_secret.clone()));
+        // According to the standard, the client secret belongs into the header. But some providers only take it from the
+        // form, and there is no reliable way to know.
+        let in_header =
+            !self.client_secret.is_empty() && !self.wants_secret_in_form.load(Ordering::Relaxed);
+        let mut resp = self.request_token(code, in_header).await?;
+        if in_header && resp.status().is_client_error() {
+            resp = self.request_token(code, false).await?;
+            if resp.status().is_success() {
+                self.wants_secret_in_form.store(true, Ordering::Relaxed);
+            }
         }
-        let resp = self
-            .http
-            .post(&self.token_endpoint)
-            .form(&params)
-            .send()
-            .await
-            .map_err(|e| format!("token exchange: {e}"))?;
         if !resp.status().is_success() {
             return Err(format!("token exchange: status {}", resp.status()));
         }
@@ -163,6 +206,38 @@ impl Authenticator {
             .and_then(|v| v.as_str())
             .map(|s| s.to_string())
             .ok_or_else(|| "no id_token in token response".to_string())
+    }
+
+    async fn request_token(
+        &self,
+        code: &str,
+        secret_in_header: bool,
+    ) -> Result<reqwest::Response, String> {
+        let mut request = self.http.post(&self.token_endpoint);
+        let mut form = vec![
+            ("grant_type", "authorization_code"),
+            ("code", code),
+            ("redirect_uri", &self.cfg.redirect_uri),
+        ];
+        if secret_in_header {
+            let encode = |text: &str| -> String {
+                url::form_urlencoded::byte_serialize(text.as_bytes()).collect()
+            };
+            request = request.basic_auth(
+                encode(&self.cfg.client_id),
+                Some(encode(&self.client_secret)),
+            );
+        } else {
+            form.push(("client_id", &self.cfg.client_id));
+            if !self.client_secret.is_empty() {
+                form.push(("client_secret", &self.client_secret));
+            }
+        }
+        request
+            .form(&form)
+            .send()
+            .await
+            .map_err(|e| format!("token exchange: {}", explain(e)))
     }
 
     async fn fetch_jwks(&self) -> Result<JwkSet, String> {
@@ -222,9 +297,15 @@ impl Authenticator {
                 }
             };
             let mut validation = Validation::new(header.alg);
-            validation.set_issuer(&[self.cfg.issuer_url.as_str()]);
+            validation.set_issuer(&self.issuers);
             validation.set_audience(&[self.cfg.client_id.as_str()]);
-            validation.leeway = 0;
+            // Without this, a token that doesn't say who it is for would be good enough. Some providers give such tokens
+            // to every application.
+            validation.set_required_spec_claims(&["exp", "iss", "aud"]);
+            validation.validate_nbf = true;
+            validation.leeway = CLOCK_DIFFERENCE;
+            // But no token is good for longer than it says.
+            validation.reject_tokens_expiring_in_less_than = CLOCK_DIFFERENCE;
             match decode::<Value>(raw_id_token, &key, &validation) {
                 Ok(data) => {
                     let Value::Object(map) = data.claims else {
@@ -240,11 +321,15 @@ impl Authenticator {
 
     pub async fn verify(&self, raw_id_token: &str) -> Result<Map<String, Value>, String> {
         let header = decode_header(raw_id_token).map_err(|e| format!("verifying id token: {e}"))?;
-        if header.alg == Algorithm::HS256
-            || header.alg == Algorithm::HS384
-            || header.alg == Algorithm::HS512
-        {
-            return Err("verifying id token: unsupported symmetric algorithm".into());
+        if !self.algorithms.contains(&header.alg) {
+            return Err("verifying id token: the provider doesn't use this algorithm".into());
+        }
+        // Nothing is certain about these claims yet. They only tell which provider to ask, so that the others aren't
+        // bothered, and nobody waits for one that is down.
+        let claims: Map<String, Value> =
+            insecure_decode_claims(raw_id_token).map_err(|e| format!("verifying id token: {e}"))?;
+        if !self.issuers.contains(&string_claim(&claims, "iss")) {
+            return Err("verifying id token: it comes from another provider".into());
         }
         let jwks = self.jwks(false).await?;
         match self.verify_with_jwks(raw_id_token, &header, &jwks) {

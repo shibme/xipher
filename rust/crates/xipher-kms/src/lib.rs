@@ -12,4 +12,6 @@ pub use config::{Config, OIDCProviderConfig};
 pub use server::{Server, run};
 
 #[cfg(test)]
+mod sign_in_tests;
+#[cfg(test)]
 mod tests;
