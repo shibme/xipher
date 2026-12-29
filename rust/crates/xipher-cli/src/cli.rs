@@ -8,9 +8,11 @@ use clap_complete::Shell;
     disable_version_flag = true
 )]
 pub struct Cli {
-    #[arg(long, short = 'j', global = true, num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Output in JSON format
+    #[arg(long, short = 'j', global = true, num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub json: bool,
-    #[arg(long, short = 'v', num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Show version info
+    #[arg(long, short = 'v', num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub version: bool,
     #[command(subcommand)]
     pub command: Option<Commands>,
@@ -37,26 +39,33 @@ pub enum Commands {
 
 #[derive(Parser, Debug)]
 pub struct KeygenArgs {
-    #[arg(long = "ignore-password-policy", num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Skip the password policy check
+    #[arg(long = "ignore-password-policy", num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub ignore_password_policy: bool,
+    /// Path to write the public key file
     #[arg(long = "public-key-file", short = 'p')]
     pub public_key_file: Option<String>,
-    #[arg(long, short = 'a', num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Auto-generate a secret key
+    #[arg(long, short = 'a', num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub auto: bool,
-    #[arg(long = "quantum-safe", short = 'q', num_args = 0..=1, default_value_t = true, default_missing_value = "true", require_equals = true, action = ArgAction::Set)]
+    /// Use quantum-safe hybrid cryptography (X25519 + ML-KEM-1024); on by default
+    #[arg(long = "quantum-safe", short = 'q', num_args = 0..=1, default_value_t = true, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, require_equals = true, action = ArgAction::Set)]
     pub quantum_safe: bool,
-    #[arg(long, short = 'e', num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Use classic ECC instead of post-quantum (X25519 + ML-KEM-1024)
+    #[arg(long, short = 'e', num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub ecc: bool,
 }
 
 #[derive(Parser, Debug)]
 pub struct EncryptArgs {
+    /// Public key, secret key, password, or a URL/domain serving a public key
     #[arg(long, short = 'k', global = true)]
     pub key: Option<String>,
-    /// Whether `--key` is an address. Without it, only somebody who can answer decides what a domain means.
-    #[arg(long, global = true, num_args = 0..=1, default_missing_value = "true", require_equals = true, action = ArgAction::Set)]
+    /// Fetch the public key from the URL or domain in --key; with --fetch=false, the value is a password
+    #[arg(long, global = true, num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, require_equals = true, action = ArgAction::Set)]
     pub fetch: Option<bool>,
-    #[arg(long = "ignore-password-policy", global = true, num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Skip the password policy check
+    #[arg(long = "ignore-password-policy", global = true, num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub ignore_password_policy: bool,
     #[command(subcommand)]
     pub cmd: Option<EncryptCmd>,
@@ -76,40 +85,54 @@ pub enum EncryptCmd {
 
 #[derive(Parser, Debug)]
 pub struct EncryptTextArgs {
+    /// Text to encrypt (use '-' to read from stdin)
     #[arg(long, short = 't')]
     pub text: Option<String>,
-    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Get your own key from the browser
+    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub web_auth: bool,
+    /// Base URL of the Xipher web app to use for --web-auth (default: https://xipher.org)
     #[arg(long = "xipher-url")]
     pub xipher_url: Option<String>,
 }
 
 #[derive(Parser, Debug)]
 pub struct EncryptFileArgs {
-    #[arg(long, num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Overwrite the file if it exists
+    #[arg(long, num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub overwrite: bool,
-    #[arg(long = "xiphertext", num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Encode output as xipher text
+    #[arg(long = "xiphertext", num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub xiphertext: bool,
+    /// Path to the input file
     #[arg(long = "file", short = 'f')]
     pub file: String,
+    /// Path to the output file
     #[arg(long = "out", short = 'o')]
     pub out: Option<String>,
-    #[arg(long, num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Compress data before encryption
+    #[arg(long, num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub compress: bool,
-    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Get your own key from the browser
+    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub web_auth: bool,
+    /// Base URL of the Xipher web app to use for --web-auth (default: https://xipher.org)
     #[arg(long = "xipher-url")]
     pub xipher_url: Option<String>,
 }
 
 #[derive(Parser, Debug)]
 pub struct EncryptStreamArgs {
-    #[arg(long, num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Compress data before encryption
+    #[arg(long, num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub compress: bool,
-    #[arg(long = "xiphertext", num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Encode output as xipher text
+    #[arg(long = "xiphertext", num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub xiphertext: bool,
-    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Get your own key from the browser
+    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub web_auth: bool,
+    /// Base URL of the Xipher web app to use for --web-auth (default: https://xipher.org)
     #[arg(long = "xipher-url")]
     pub xipher_url: Option<String>,
 }
@@ -134,44 +157,74 @@ pub enum DecryptCmd {
 
 #[derive(Parser, Debug)]
 pub struct DecryptTextArgs {
+    /// Ciphertext to decrypt, or a link that contains it
     #[arg(long = "ciphertext", short = 'c')]
     pub ciphertext: String,
-    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Get your own key from the browser
+    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub web_auth: bool,
+    /// Base URL of the Xipher web app to use for --web-auth (default: https://xipher.org)
     #[arg(long = "xipher-url")]
     pub xipher_url: Option<String>,
 }
 
 #[derive(Parser, Debug)]
 pub struct DecryptFileArgs {
-    #[arg(long, num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Overwrite the file if it exists
+    #[arg(long, num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub overwrite: bool,
+    /// Path to the input file
     #[arg(long = "file", short = 'f')]
     pub file: String,
+    /// Path to the output file
     #[arg(long = "out", short = 'o')]
     pub out: Option<String>,
-    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Get your own key from the browser
+    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub web_auth: bool,
+    /// Base URL of the Xipher web app to use for --web-auth (default: https://xipher.org)
     #[arg(long = "xipher-url")]
     pub xipher_url: Option<String>,
 }
 
 #[derive(Parser, Debug)]
 pub struct DecryptStreamArgs {
-    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
+    /// Get your own key from the browser
+    #[arg(long = "web-auth", short = 'w', num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub web_auth: bool,
+    /// Base URL of the Xipher web app to use for --web-auth (default: https://xipher.org)
     #[arg(long = "xipher-url")]
     pub xipher_url: Option<String>,
 }
 
 #[derive(Parser, Debug)]
 pub struct KmsArgs {
+    /// Path to the XKMS YAML configuration file
     #[arg(long, short = 'c')]
     pub config: Option<String>,
 }
 
 #[derive(Parser, Debug)]
 pub struct CompletionArgs {
+    /// The shell that you use
     #[arg(value_enum)]
     pub shell: Shell,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::{Command, CommandFactory};
+
+    #[test]
+    fn every_option_says_what_it_does() {
+        fn check(command: &Command) {
+            for option in command.get_arguments() {
+                let name = option.get_id();
+                assert!(option.get_help().is_some(), "{command}: {name}");
+            }
+            command.get_subcommands().for_each(check);
+        }
+        check(&Cli::command());
+    }
 }
