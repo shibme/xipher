@@ -1,5 +1,6 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 
 /// A setting without a value (`use_pkce:`) counts as one that isn't there. Templates like to leave such lines behind.
 fn or_default<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(
@@ -17,7 +18,8 @@ pub struct SecretSource {
 }
 
 impl SecretSource {
-    pub fn resolve(&self) -> Result<String, String> {
+    /// Reads the secret. A file stays where it is until [`Config::delete_secret_files`].
+    pub fn read(&self) -> Result<String, String> {
         if !self.env.is_empty() {
             let v =
                 std::env::var(&self.env).map_err(|_| format!("env var {:?} is empty", self.env))?;
@@ -26,14 +28,16 @@ impl SecretSource {
             }
             return Ok(v);
         }
-        if !self.file.is_empty() {
-            let b = std::fs::read(&self.file)
-                .map_err(|e| format!("reading secret file {:?}: {e}", self.file))?;
-            std::fs::remove_file(&self.file)
-                .map_err(|e| format!("clearing secret file {:?}: {e}", self.file))?;
+        if let Some(file) = self.used_file() {
+            let b =
+                std::fs::read(file).map_err(|e| format!("reading secret file {file:?}: {e}"))?;
             return Ok(String::from_utf8_lossy(&b).trim().to_string());
         }
         Ok(String::new())
+    }
+
+    fn used_file(&self) -> Option<&str> {
+        (self.env.is_empty() && !self.file.is_empty()).then_some(&self.file)
     }
 }
 
@@ -323,6 +327,25 @@ impl Config {
             match url::Url::parse(&self.xipher_home_url) {
                 Ok(u) if !u.scheme().is_empty() && u.host_str().is_some() => {}
                 _ => return Err("xipher_urls.default must be an absolute URL".into()),
+            }
+        }
+        Ok(())
+    }
+
+    /// Deletes the files that secrets came from. This has to be the last step of a start: if one before it fails, the
+    /// next start needs them again.
+    pub fn delete_secret_files(&self) -> Result<(), String> {
+        let client_secrets = self
+            .providers
+            .iter()
+            .filter_map(|p| p.client_secret.used_file());
+        for file in client_secrets.chain([self.seed_file.as_str()]) {
+            match std::fs::remove_file(file) {
+                // Two providers can share a file.
+                Err(e) if e.kind() != ErrorKind::NotFound => {
+                    return Err(format!("deleting secret file {file:?}: {e}"));
+                }
+                _ => {}
             }
         }
         Ok(())

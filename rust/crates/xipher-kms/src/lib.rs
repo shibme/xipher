@@ -8,7 +8,7 @@ pub mod seed;
 pub mod server;
 
 pub use config::{Config, OIDCProviderConfig};
-pub use server::Server;
+pub use server::{Server, run};
 
 #[cfg(test)]
 mod tests;

@@ -5,7 +5,8 @@ server:
   port: 8080
 
 # Master seed file: read once at startup, validated (>= 64 bytes, high entropy),
-# loaded into memory, then DELETED from the filesystem. Raw, hex, or base64.
+# loaded into memory, then DELETED from the filesystem as soon as XKMS is ready.
+# If the start fails, the file stays for the next one. Raw, hex, or base64.
 seed_file: /run/secrets/xkms.seed
 
 # URL path prefix for the public-key (xpk) discovery endpoints. Optional.
@@ -22,7 +23,7 @@ providers:
     name: "Corporate SSO"
     issuer_url: "https://sso.example.com"
     client_id: "xkms"
-    # client_secret is read from an env var OR a file. A file is cleared after read.
+    # client_secret is read from an env var OR a file. A file is deleted together with the seed file.
     client_secret:
       env: XKMS_OIDC_CLIENT_SECRET
       # file: /run/secrets/oidc_secret

@@ -5,7 +5,10 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// An identity provider that doesn't answer in this time must not block a start, or a request, forever.
+const PROVIDER_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone)]
 pub struct Identity {
@@ -34,13 +37,27 @@ pub struct Authenticator {
     http: reqwest::Client,
 }
 
+/// Adds the cause, for example a timeout. On its own, the error only says that the request has failed.
+fn explain(error: reqwest::Error) -> String {
+    let mut words = error.to_string();
+    let mut cause = std::error::Error::source(&error);
+    while let Some(error) = cause {
+        words = format!("{words}: {error}");
+        cause = error.source();
+    }
+    words
+}
+
 impl Authenticator {
     pub async fn new(cfg: OIDCProviderConfig) -> Result<Self, String> {
         let client_secret = cfg
             .client_secret
-            .resolve()
+            .read()
             .map_err(|e| format!("provider {:?}: resolving client secret: {e}", cfg.name))?;
-        let http = reqwest::Client::new();
+        let http = reqwest::Client::builder()
+            .timeout(PROVIDER_TIMEOUT)
+            .build()
+            .map_err(|e| format!("provider {:?}: {e}", cfg.name))?;
         let discovery_url = format!(
             "{}/.well-known/openid-configuration",
             cfg.issuer_url.trim_end_matches('/')
@@ -49,7 +66,7 @@ impl Authenticator {
             .get(&discovery_url)
             .send()
             .await
-            .map_err(|e| format!("provider {:?}: oidc discovery: {e}", cfg.name))?;
+            .map_err(|e| format!("provider {:?}: oidc discovery: {}", cfg.name, explain(e)))?;
         if !resp.status().is_success() {
             return Err(format!(
                 "provider {:?}: oidc discovery: status {}",
@@ -60,7 +77,7 @@ impl Authenticator {
         let disc: Discovery = resp
             .json()
             .await
-            .map_err(|e| format!("provider {:?}: oidc discovery: {e}", cfg.name))?;
+            .map_err(|e| format!("provider {:?}: oidc discovery: {}", cfg.name, explain(e)))?;
         if !disc.issuer.is_empty()
             && disc.issuer.trim_end_matches('/') != cfg.issuer_url.trim_end_matches('/')
         {

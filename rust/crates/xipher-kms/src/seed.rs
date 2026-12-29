@@ -1,7 +1,8 @@
 pub const MIN_SEED_LENGTH: usize = 64;
 pub const MIN_SEED_ENTROPY_BITS: f64 = 4.5;
 
-pub fn load_seed(path: &str) -> Result<Vec<u8>, String> {
+/// Reads and checks the master seed. The file stays where it is until `Config::delete_secret_files`.
+pub fn read_seed(path: &str) -> Result<Vec<u8>, String> {
     let raw = std::fs::read(path).map_err(|e| format!("reading seed file {:?}: {e}", path))?;
     let seed = decode_seed(&raw);
     if seed.len() < MIN_SEED_LENGTH {
@@ -17,7 +18,6 @@ pub fn load_seed(path: &str) -> Result<Vec<u8>, String> {
             e, MIN_SEED_ENTROPY_BITS
         ));
     }
-    std::fs::remove_file(path).map_err(|e| format!("clearing seed file {:?}: {e}", path))?;
     Ok(seed)
 }
 

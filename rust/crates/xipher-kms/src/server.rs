@@ -13,7 +13,7 @@ use crate::security::{
     DEFAULT_CSP, allow_public_cors, clean_path_redirect, html_response, nonce_b64, path_redirect,
     redirect, response, script_safe_json, text_error,
 };
-use crate::seed::load_seed;
+use crate::seed::read_seed;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, RawQuery, State};
@@ -58,12 +58,13 @@ impl Drop for Server {
 }
 
 impl Server {
+    /// Gets everything ready. The files with secrets stay where they are.
     pub async fn new(cfg: Config) -> Result<Self, String> {
-        let seed = load_seed(&cfg.seed_file)?;
         let mut auths = Vec::with_capacity(cfg.providers.len());
         for p in &cfg.providers {
             auths.push(Authenticator::new(p.clone()).await?);
         }
+        let seed = read_seed(&cfg.seed_file)?;
         let openapi = build_openapi_spec()?;
         Ok(Self {
             cfg,
@@ -181,22 +182,6 @@ impl Server {
         v.trim().to_string()
     }
 
-    async fn run_router(self: Arc<Self>) -> Result<(), String> {
-        let router = self.clone().router();
-        let addr = format!("{}:{}", self.cfg.server.host, self.cfg.server.port);
-        let listener = tokio::net::TcpListener::bind(&addr)
-            .await
-            .map_err(|e| format!("listen {addr}: {e}"))?;
-        axum::serve(listener, router)
-            .with_graceful_shutdown(shutdown_signal())
-            .await
-            .map_err(|e| e.to_string())
-    }
-
-    pub async fn run(self: Arc<Self>) -> Result<(), String> {
-        self.run_router().await
-    }
-
     pub fn router(self: Arc<Self>) -> Router {
         let pk = self.cfg.pubkey_path.clone();
         let mut router = Router::new()
@@ -235,6 +220,22 @@ impl Server {
             .with_state(self)
             .layer(axum::middleware::from_fn(security_headers))
     }
+}
+
+/// Runs XKMS until somebody stops it.
+pub async fn run(cfg: Config) -> Result<(), String> {
+    let server = Arc::new(Server::new(cfg).await?);
+    let addr = format!("{}:{}", server.cfg.server.host, server.cfg.server.port);
+    let listener = tokio::net::TcpListener::bind(&addr)
+        .await
+        .map_err(|e| format!("listen {addr}: {e}"))?;
+    // From here on, nothing can go wrong that another start could solve.
+    server.cfg.delete_secret_files()?;
+    eprintln!("Xipher KMS (XKMS) listening on {addr}");
+    axum::serve(listener, server.router())
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .map_err(|e| e.to_string())
 }
 
 async fn shutdown_signal() {

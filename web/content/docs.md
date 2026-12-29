@@ -637,7 +637,7 @@ server:
   host: 0.0.0.0
   port: 8080
 
-# The file with the master seed. XKMS reads it at the start and then deletes it (see below).
+# The file with the master seed. XKMS deletes it as soon as it runs (see below).
 seed_file: /run/secrets/xkms.seed
 
 # Where the public keys are served. Optional, /xpk/ unless you change it.
@@ -721,7 +721,7 @@ The master seed needs at least **64 random bytes**. XKMS reads it as raw bytes, 
 openssl rand -hex 96 > /run/secrets/xkms.seed
 ```
 
-When XKMS starts, it reads the file, checks that the seed is long and random enough, keeps it in memory and **deletes the file**. Without a good seed, it doesn't start. When it stops, it wipes the seed from memory.
+When XKMS starts, it reads the file, checks that the seed is long and random enough, and keeps it in memory. As soon as it is ready, it **deletes the file**. If the start fails, for example because an identity provider doesn't answer, the file stays there for the next one. When XKMS stops, it wipes the seed from memory.
 
 > [!WARNING]
 > Every key depends on the seed. Keep a safe copy before you write it to the file. As soon as XKMS has deleted the file, the seed only exists in the memory of the running process.

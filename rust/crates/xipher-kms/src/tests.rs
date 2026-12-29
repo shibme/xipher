@@ -2,7 +2,7 @@ use super::*;
 use crate::config::OIDCProviderConfig;
 use crate::credential::{ENTITY_USER, derive_seed, secret_key_from_seed};
 use crate::oidc::Authenticator;
-use crate::seed::load_seed;
+use crate::seed::read_seed;
 use crate::server::Server;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
@@ -76,23 +76,78 @@ fn load_seed_behaviour() {
     std::fs::create_dir_all(&dir).unwrap();
     let short = dir.join("short");
     std::fs::write(&short, b"tooshort").unwrap();
-    assert!(load_seed(short.to_str().unwrap()).is_err());
+    assert!(read_seed(short.to_str().unwrap()).is_err());
     let low = dir.join("low");
     std::fs::write(&low, vec![b'A'; 80]).unwrap();
-    assert!(load_seed(low.to_str().unwrap()).is_err());
+    assert!(read_seed(low.to_str().unwrap()).is_err());
     let good = dir.join("good");
     let raw: Vec<u8> = (0u8..128).map(|i| i.wrapping_mul(73)).collect();
     std::fs::write(&good, &raw).unwrap();
-    let seed = load_seed(good.to_str().unwrap()).unwrap();
+    let seed = read_seed(good.to_str().unwrap()).unwrap();
     assert_eq!(seed, raw);
-    assert!(!good.exists());
     let hexp = dir.join("hex");
     let raw2: Vec<u8> = (0u8..64)
         .map(|i| i.wrapping_mul(37).wrapping_add(11))
         .collect();
     std::fs::write(&hexp, hex::encode(&raw2)).unwrap();
-    let seed2 = load_seed(hexp.to_str().unwrap()).unwrap();
+    let seed2 = read_seed(hexp.to_str().unwrap()).unwrap();
     assert_eq!(seed2, raw2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_start_that_fails_keeps_the_secrets() {
+    let dir = std::env::temp_dir().join(format!("xkms-start-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (seed, secret) = (dir.join("seed"), dir.join("client-secret"));
+    let raw: Vec<u8> = (0u8..128).map(|i| i.wrapping_mul(73)).collect();
+    std::fs::write(&seed, raw).unwrap();
+    std::fs::write(&secret, "a secret").unwrap();
+
+    // An identity provider on this computer. For now, it only takes the port that XKMS wants.
+    let taken = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = taken.local_addr().unwrap();
+    let issuer = format!("http://{address}");
+    let mut cfg = test_cfg();
+    cfg.server.host = "127.0.0.1".into();
+    cfg.server.port = address.port();
+    cfg.seed_file = seed.to_str().unwrap().into();
+    // Two identity providers with the same file
+    cfg.providers = vec![test_provider(), test_provider()];
+    for provider in &mut cfg.providers {
+        provider.client_secret.file = secret.to_str().unwrap().into();
+        provider.issuer_url = "http://127.0.0.1:1".into();
+    }
+    let error = run(cfg.clone()).await.unwrap_err();
+    assert!(error.contains("oidc discovery"), "{error}");
+    assert!(seed.exists() && secret.exists());
+
+    let discovery = axum::Json(serde_json::json!({
+        "issuer": issuer,
+        "authorization_endpoint": format!("{issuer}/authorize"),
+        "token_endpoint": format!("{issuer}/token"),
+        "jwks_uri": format!("{issuer}/jwks"),
+    }));
+    let idp = axum::Router::new().fallback(move || async { discovery });
+    tokio::spawn(async { axum::serve(taken, idp).await });
+    for provider in &mut cfg.providers {
+        provider.issuer_url = issuer.clone();
+    }
+    let error = run(cfg.clone()).await.unwrap_err();
+    assert!(error.starts_with("listen"), "{error}");
+    assert!(seed.exists() && secret.exists());
+
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    cfg.server.port = free.local_addr().unwrap().port();
+    drop(free);
+    let health = format!("http://127.0.0.1:{}/health", cfg.server.port);
+    let running = tokio::spawn(run(cfg));
+    while reqwest::get(&health).await.is_err() {
+        assert!(!running.is_finished(), "{:?}", running.await);
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(!seed.exists() && !secret.exists());
+    running.abort();
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -449,14 +449,7 @@ pub(crate) fn kms(args: KmsArgs) {
         Ok(r) => r,
         Err(e) => fail(e, false),
     };
-    let res: Result<(), String> = runtime.block_on(async {
-        let host = cfg.server.host.clone();
-        let port = cfg.server.port;
-        let srv = std::sync::Arc::new(xipher_kms::Server::new(cfg).await?);
-        eprintln!("Xipher KMS (XKMS) listening on {host}:{port}");
-        srv.run().await
-    });
-    if let Err(e) = res {
+    if let Err(e) = runtime.block_on(xipher_kms::run(cfg)) {
         fail(e, false);
     }
 }
