@@ -20,6 +20,11 @@ config:
   # the file - so the directory must be writable (the root filesystem is read-only).
   seed_file: /var/run/xkms/seed
 
+  # Refuse any other seed, because it would give everybody other keys. xkms logs
+  # the fingerprint of its seed at every start; copy it from there. Optional.
+  # Example: b2a0-494e-0418-2545-aa32-7e6a-6ce9-b179
+  seed_fingerprint: ""
+
   # URL path prefix for the public-key (xpk) discovery endpoints. Optional;
   # defaults to /xpk/ when unset. Routing only - does not affect key derivation.
   pubkey_path: ""

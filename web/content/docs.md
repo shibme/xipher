@@ -640,6 +640,9 @@ server:
 # The file with the master seed. XKMS deletes it as soon as it runs (see below).
 seed_file: /run/secrets/xkms.seed
 
+# Refuse any other seed. XKMS shows the fingerprint when it starts. Optional.
+# seed_fingerprint: b2a0-494e-0418-2545-aa32-7e6a-6ce9-b179
+
 # Where the public keys are served. Optional, /xpk/ unless you change it.
 # This only affects addresses, not the keys.
 # pubkey_path: /xpk/
@@ -714,7 +717,7 @@ xipher_urls:
 
 ### Master seed
 
-The master seed needs at least **64 random bytes**. XKMS reads it as raw bytes, as hexadecimal text or as Base64:
+The master seed needs at least **64 random bytes**. XKMS reads it as raw bytes, or as hexadecimal text or Base64 on one line:
 
 ```bash
 # 96 random bytes, as hexadecimal text
@@ -722,6 +725,8 @@ openssl rand -hex 96 > /run/secrets/xkms.seed
 ```
 
 When XKMS starts, it reads the file, checks that the seed is long and random enough, and keeps it in memory. As soon as it is ready, it **deletes the file**. If the start fails, for example because an identity provider doesn't answer, the file stays there for the next one. When XKMS stops, it wipes the seed from memory.
+
+With another seed, everybody would get other keys. So when XKMS starts, it shows a fingerprint of the seed, which gives nothing away about the seed itself. Put it into the configuration as `seed_fingerprint`, and XKMS refuses any other seed from then on.
 
 > [!WARNING]
 > Every key depends on the seed. Keep a safe copy before you write it to the file. As soon as XKMS has deleted the file, the seed only exists in the memory of the running process.

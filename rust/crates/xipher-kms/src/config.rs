@@ -134,6 +134,8 @@ struct RawConfig {
     #[serde(default, deserialize_with = "or_default")]
     seed_file: String,
     #[serde(default, deserialize_with = "or_default")]
+    seed_fingerprint: String,
+    #[serde(default, deserialize_with = "or_default")]
     pubkey_path: String,
     #[serde(default, deserialize_with = "or_default")]
     providers: BTreeMap<String, OIDCProviderConfig>,
@@ -178,6 +180,8 @@ pub struct LoginConfig {
 pub struct Config {
     pub server: ServerConfig,
     pub seed_file: String,
+    /// The only seed to accept. Empty if everything is fine.
+    pub seed_fingerprint: String,
     pub pubkey_path: String,
     pub providers: Vec<OIDCProviderConfig>,
     pub auth_header: AuthHeader,
@@ -241,6 +245,7 @@ impl Config {
                 port: raw.server.port,
             },
             seed_file: raw.seed_file,
+            seed_fingerprint: raw.seed_fingerprint.trim().to_string(),
             pubkey_path: normalize_path_prefix(&raw.pubkey_path),
             providers,
             auth_header: AuthHeader {

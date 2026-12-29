@@ -13,7 +13,7 @@ use crate::security::{
     DEFAULT_CSP, allow_public_cors, clean_path_redirect, html_response, nonce_b64, path_redirect,
     redirect, response, script_safe_json, text_error,
 };
-use crate::seed::read_seed;
+use crate::seed::{fingerprint, read_seed};
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, RawQuery, State};
@@ -64,7 +64,7 @@ impl Server {
         for p in &cfg.providers {
             auths.push(Authenticator::new(p.clone()).await?);
         }
-        let seed = read_seed(&cfg.seed_file)?;
+        let seed = read_seed(&cfg.seed_file, &cfg.seed_fingerprint)?;
         let openapi = build_openapi_spec()?;
         Ok(Self {
             cfg,
@@ -231,6 +231,14 @@ pub async fn run(cfg: Config) -> Result<(), String> {
         .map_err(|e| format!("listen {addr}: {e}"))?;
     // From here on, nothing can go wrong that another start could solve.
     server.cfg.delete_secret_files()?;
+    let fingerprint = fingerprint(&server.seed)?;
+    if server.cfg.seed_fingerprint.is_empty() {
+        eprintln!(
+            "This seed has the fingerprint {fingerprint}. Set seed_fingerprint to it, and XKMS refuses any other seed."
+        );
+    } else {
+        eprintln!("The seed has the expected fingerprint {fingerprint}.");
+    }
     eprintln!("Xipher KMS (XKMS) listening on {addr}");
     axum::serve(listener, server.router())
         .with_graceful_shutdown(shutdown_signal())

@@ -31,11 +31,16 @@ pub fn derive_seed(
     entity_id: &str,
 ) -> Result<Vec<u8>, String> {
     let info = format!("xkms:{provider_id}:{entity_type}:{entity_id}");
-    let hk = Hkdf::<Sha256>::new(None, master);
     let mut seed = vec![0u8; CREDENTIAL_SEED_LENGTH];
-    hk.expand(info.as_bytes(), &mut seed)
-        .map_err(|_| "deriving seed: hkdf expand failed".to_string())?;
+    derive(master, &info, &mut seed)?;
     Ok(seed)
+}
+
+/// Fills `output` with bytes that depend on the master seed and on `info`.
+pub(crate) fn derive(master: &[u8], info: &str, output: &mut [u8]) -> Result<(), String> {
+    Hkdf::<Sha256>::new(None, master)
+        .expand(info.as_bytes(), output)
+        .map_err(|_| "deriving seed: hkdf expand failed".to_string())
 }
 
 pub fn secret_key_from_seed(seed: &[u8]) -> Result<SecretKey, String> {

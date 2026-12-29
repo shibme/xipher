@@ -9,6 +9,10 @@ server:
 # If the start fails, the file stays for the next one. Raw, hex, or base64.
 seed_file: /run/secrets/xkms.seed
 
+# Refuse any other seed, because it would give everybody other keys. XKMS logs
+# the fingerprint of its seed at every start. Optional.
+# seed_fingerprint: b2a0-494e-0418-2545-aa32-7e6a-6ce9-b179
+
 # URL path prefix for the public-key (xpk) discovery endpoints. Optional.
 # Defaults to /xpk/ when unset. Normalized to leading + trailing slash.
 # Routing only - does not affect key derivation.

@@ -2,11 +2,12 @@ use super::*;
 use crate::config::OIDCProviderConfig;
 use crate::credential::{ENTITY_USER, derive_seed, secret_key_from_seed};
 use crate::oidc::Authenticator;
-use crate::seed::read_seed;
+use crate::seed::{fingerprint, read_seed};
 use crate::server::Server;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
 
 fn test_cfg() -> Config {
@@ -69,30 +70,78 @@ async fn derive_seed_deterministic() {
     assert!(sk.try_to_string().is_ok());
 }
 
+/// Writes a seed file and reads it.
+fn seed_from(content: impl AsRef<[u8]>, fingerprint: &str) -> Result<Vec<u8>, String> {
+    static NUMBER: AtomicUsize = AtomicUsize::new(0);
+    let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("xkms-seed-{}-{number}", std::process::id()));
+    std::fs::write(&path, content).unwrap();
+    let seed = read_seed(path.to_str().unwrap(), fingerprint);
+    std::fs::remove_file(&path).unwrap();
+    seed
+}
+
 #[test]
-fn load_seed_behaviour() {
-    let dir = std::env::temp_dir().join(format!("xkms-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let short = dir.join("short");
-    std::fs::write(&short, b"tooshort").unwrap();
-    assert!(read_seed(short.to_str().unwrap()).is_err());
-    let low = dir.join("low");
-    std::fs::write(&low, vec![b'A'; 80]).unwrap();
-    assert!(read_seed(low.to_str().unwrap()).is_err());
-    let good = dir.join("good");
-    let raw: Vec<u8> = (0u8..128).map(|i| i.wrapping_mul(73)).collect();
-    std::fs::write(&good, &raw).unwrap();
-    let seed = read_seed(good.to_str().unwrap()).unwrap();
-    assert_eq!(seed, raw);
-    let hexp = dir.join("hex");
-    let raw2: Vec<u8> = (0u8..64)
+fn seeds_come_as_bytes_or_as_text() {
+    use base64::Engine;
+    use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
+    let seed: Vec<u8> = (0u8..64)
         .map(|i| i.wrapping_mul(37).wrapping_add(11))
         .collect();
-    std::fs::write(&hexp, hex::encode(&raw2)).unwrap();
-    let seed2 = read_seed(hexp.to_str().unwrap()).unwrap();
-    assert_eq!(seed2, raw2);
-    let _ = std::fs::remove_dir_all(&dir);
+    for text in [
+        hex::encode(&seed),
+        hex::encode_upper(&seed),
+        STANDARD.encode(&seed),
+        STANDARD_NO_PAD.encode(&seed),
+    ] {
+        assert_eq!(seed_from(&text, "").unwrap(), seed, "{text}");
+        assert_eq!(seed_from(format!("\n {text}\r\n"), "").unwrap(), seed);
+    }
+    let raw: Vec<u8> = (0u8..128).map(|i| i.wrapping_mul(73)).collect();
+    assert_eq!(seed_from(&raw, "").unwrap(), raw);
+    assert!(seed_from("tooshort", "").unwrap_err().contains("too short"));
+    assert!(seed_from([b'A'; 80], "").unwrap_err().contains("entropy"));
+}
+
+#[test]
+fn only_the_expected_seed_is_accepted() {
+    let seed: Vec<u8> = (0u8..64).collect();
+    let id = fingerprint(&seed).unwrap();
+    // People put this into their configuration, so it must never change.
+    assert_eq!(id, "b2a0-494e-0418-2545-aa32-7e6a-6ce9-b179");
+    assert_eq!(seed_from(&seed, &id).unwrap(), seed);
+    assert_eq!(
+        seed_from(&seed, &id.replace('-', "").to_uppercase()).unwrap(),
+        seed
+    );
+    let other: Vec<u8> = (1u8..65).collect();
+    let error = seed_from(&other, &id).unwrap_err();
+    assert!(
+        error.contains(&id) && error.contains(&fingerprint(&other).unwrap()),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_file_that_can_mean_two_seeds_needs_a_decision() {
+    use base64::Engine;
+    let seed: Vec<u8> = (0u8..96)
+        .map(|i| i.wrapping_mul(37).wrapping_add(11))
+        .collect();
+    let line = base64::engine::general_purpose::STANDARD.encode(&seed);
+    // This is how `openssl rand -base64 96` writes it. Before 1.34.0, that was the same as one line. From 1.34.0 to
+    // 2.0.0, the text was the seed.
+    let text = format!("{}\n{}\n", &line[..64], &line[64..]);
+    let error = seed_from(&text, "").unwrap_err();
+    for meaning in [seed.as_slice(), text.as_bytes()] {
+        let id = fingerprint(meaning).unwrap();
+        assert!(error.contains(&id), "{error}");
+        assert_eq!(seed_from(&text, &id).unwrap(), meaning);
+    }
+    // Without a doubt, there is no question. Text from hexadecimal digits is too predictable to be a seed.
+    let digits = hex::encode(&seed);
+    let text = format!("{}\n{}\n", &digits[..60], &digits[60..]);
+    assert_eq!(seed_from(text, "").unwrap().len(), 144);
 }
 
 #[tokio::test]

@@ -11,6 +11,9 @@ data:
       port: 8080
 
     seed_file: {{ .Values.config.seed_file | quote }}
+    {{- with .Values.config.seed_fingerprint }}
+    seed_fingerprint: {{ . | quote }}
+    {{- end }}
     {{- with .Values.config.pubkey_path }}
 
     pubkey_path: {{ . | quote }}
