@@ -30,10 +30,12 @@
 .task-step h1 a {
   color: var(--blue);
 }
-.task-step h1 a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-thickness: 2px;
+@media (hover: hover) {
+  .task-step h1 a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 2px;
+  }
 }
 .task-step .panel-actions {
   justify-content: center;
@@ -160,9 +162,11 @@
     border-color 0.2s,
     color 0.2s;
 }
-.xkms-links a:hover {
-  border-color: var(--blue);
-  color: var(--blue);
+@media (hover: hover) {
+  .xkms-links a:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
 }
 .xkms-links .icon {
   width: 18px;

@@ -1,6 +1,6 @@
 import './engine.ts';
 import '../src/client/site.ts';
-import { all, glide, one, watchView } from '../src/client/dom.ts';
+import { all, calm, glide, one, watchView } from '../src/client/dom.ts';
 import { choose, walk } from '../src/client/tabs.ts';
 import { DOMAIN, isLoopbackHost, readAddress, SCHEME } from './address.ts';
 import { obeyHidden } from './dialogs.ts';
@@ -133,8 +133,10 @@ async function start(): Promise<void> {
 
 /* A new link in the address bar of a page that is already open */
 addEventListener('hashchange', () => {
-  if (!isBusy() && JSON.stringify(readAddress(location)) !== JSON.stringify(address)) location.reload();
-  else if (/^#(xck|xe)=/.test(location.hash)) location.reload();
+  const isNew = !isBusy() && JSON.stringify(readAddress(location)) !== JSON.stringify(address);
+  if (!isNew && !/^#(xck|xe)=/.test(location.hash)) return;
+  root.classList.add('leaving');
+  setTimeout(() => location.reload(), calm.matches ? 0 : 170);
 });
 
 ready.catch(() => showToast('Xipher can’t start in this browser. It needs WebAssembly, which some browsers turn off in a protected mode.', 'error', 60_000));

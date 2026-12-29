@@ -15,6 +15,8 @@ const me = one('.me');
 /** Nobody has a link yet. Until then, letters run through its place. */
 let ghost = 0;
 let shown = '';
+/** Counts the pictures of the link, so that only the latest one goes on. */
+let picture = 0;
 
 function haunt(isOn: boolean): void {
   clearInterval(ghost);
@@ -38,14 +40,18 @@ async function render(): Promise<void> {
   haunt(!link);
   input.value = link ?? '';
   input.tabIndex = link ? 0 : -1;
-  if (link && link !== shown) {
-    // The real link is there at once. What moves is only the picture of it.
-    const text = link.replace(/^https?:\/\//, '');
+  if ((link ?? '') !== shown) {
+    const mine = ++picture;
     letters.hidden = false;
-    scramble(letters, text.slice(0, 140), shown ? 500 : 1100);
-    setTimeout(() => shown === link && (letters.hidden = true), calm.matches ? 0 : 1150);
+    letters.classList.remove('settled');
+    if (link) {
+      // The real link is there at once. What moves is a picture of it, which takes on its color before it goes.
+      const duration = calm.matches ? 0 : shown ? 500 : 1100;
+      scramble(letters, link.slice(0, 140), duration);
+      setTimeout(() => mine === picture && letters.classList.add('settled'), duration);
+      setTimeout(() => mine === picture && (letters.hidden = true), duration && duration + 500);
+    }
   }
-  if (!link) letters.hidden = false;
   shown = link ?? '';
   quantum.checked = isQuantumSafe();
   const { name } = getIdentity();

@@ -65,9 +65,11 @@
     color 0.2s,
     translate 0.35s var(--ease);
 }
-.cover-search:hover {
-  color: var(--text);
-  translate: 0 -2px;
+@media (hover: hover) {
+  .cover-search:hover {
+    color: var(--text);
+    translate: 0 -2px;
+  }
 }
 .cover-search .icon {
   color: var(--blue);
@@ -96,8 +98,10 @@
   text-align: left;
   transition: translate 0.4s var(--ease);
 }
-.task-link:hover {
-  translate: 0 -3px;
+@media (hover: hover) {
+  .task-link:hover {
+    translate: 0 -3px;
+  }
 }
 .task-icon {
   display: grid;
@@ -112,9 +116,11 @@
     background 0.25s,
     color 0.25s;
 }
-.task-link:hover .task-icon {
-  background: linear-gradient(135deg, var(--button-a), var(--button-b));
-  color: var(--button-text);
+@media (hover: hover) {
+  .task-link:hover .task-icon {
+    background: linear-gradient(135deg, var(--button-a), var(--button-b));
+    color: var(--button-text);
+  }
 }
 .task-link strong {
   font-size: 1rem;
@@ -138,8 +144,10 @@
   height: 15px;
   transition: translate 0.35s var(--ease);
 }
-.task-link:hover small .icon {
-  translate: 3px 0;
+@media (hover: hover) {
+  .task-link:hover small .icon {
+    translate: 3px 0;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .js .cover-inner > * {
@@ -203,8 +211,10 @@
     color 0.2s,
     background 0.2s;
 }
-.contents a:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .contents a:hover {
+    color: var(--text);
+  }
 }
 .contents-group .now > a {
   background: var(--wash);
@@ -263,8 +273,10 @@
   line-height: 1.42;
   transition: color 0.2s;
 }
-:is(.fold, .rail) li a:hover {
-  color: var(--text);
+@media (hover: hover) {
+  :is(.fold, .rail) li a:hover {
+    color: var(--text);
+  }
 }
 :is(.fold, .rail) [aria-current] {
   color: var(--blue);
@@ -303,8 +315,13 @@
   font-weight: 540;
   transition: color 0.2s;
 }
-.rail-tools > :is(:hover, .done) {
+.rail-tools > .done {
   color: var(--blue);
+}
+@media (hover: hover) {
+  .rail-tools > :hover {
+    color: var(--blue);
+  }
 }
 .rail-tools .icon {
   width: 16px;

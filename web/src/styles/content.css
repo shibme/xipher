@@ -31,8 +31,10 @@
   text-underline-offset: 3px;
   transition: text-decoration-color 0.2s;
 }
-.prose :is(p, li, td) a:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .prose :is(p, li, td) a:hover {
+    text-decoration-color: currentColor;
+  }
 }
 .prose ul:not([class]) > li {
   position: relative;
@@ -75,8 +77,13 @@ code.keep {
   opacity: 0;
   transition: opacity 0.2s;
 }
-.anchor:is(:hover, :focus-visible)::after {
+.anchor:focus-visible::after {
   opacity: 0.8;
+}
+@media (hover: hover) {
+  .anchor:hover::after {
+    opacity: 0.8;
+  }
 }
 .anchor.done::after {
   content: 'Link copied';
@@ -94,20 +101,19 @@ code.keep {
   box-shadow: 0 1px 2px light-dark(rgb(20 44 92 / 0.05), transparent);
   transition: border-color 0.25s;
 }
-.code:hover {
-  border-color: var(--line-strong);
+@media (hover: hover) {
+  .code:hover {
+    border-color: var(--line-strong);
+  }
 }
+/* The name of the language, for screen readers */
 .code figcaption {
   position: absolute;
-  top: 14px;
-  right: 52px;
-  color: var(--faint);
-  font-size: 0.76rem;
-  font-weight: 540;
-  line-height: 1;
-  opacity: 0;
-  transition: opacity 0.2s;
-  pointer-events: none;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .code pre {
   overflow-x: auto;
@@ -130,19 +136,24 @@ code.keep {
   border-radius: 10px;
   background: light-dark(#fff, #1c2434);
   color: var(--soft);
-  opacity: 0;
   transition:
     opacity 0.2s,
     color 0.2s,
     border-color 0.2s;
 }
-.code:hover .copy,
-.code .copy:focus-visible {
-  opacity: 1;
+@media (hover: none) {
+  .code:has(.copy) pre {
+    padding-right: 52px;
+  }
 }
-.code .copy:hover {
-  border-color: var(--line-strong);
-  color: var(--text);
+@media (hover: hover) {
+  .code:not(:hover) .copy:not(:focus-visible) {
+    opacity: 0;
+  }
+  .code .copy:hover {
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
 }
 .code .copy .icon {
   grid-area: 1 / 1;
@@ -247,8 +258,10 @@ code.keep {
 .table tbody tr + tr td {
   border-top: 1px solid var(--line);
 }
-.table tbody tr:hover {
-  background: light-dark(rgb(0 98 224 / 0.035), rgb(178 208 255 / 0.035));
+@media (hover: hover) {
+  .table tbody tr:hover {
+    background: light-dark(rgb(0 98 224 / 0.035), rgb(178 208 255 / 0.035));
+  }
 }
 .table td:first-child {
   color: var(--text);
@@ -368,8 +381,10 @@ code.keep {
   font-weight: 560;
   transition: color 0.2s;
 }
-.tab-list button:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .tab-list button:hover {
+    color: var(--text);
+  }
 }
 .tab-list button:focus-visible {
   outline-offset: -3px;

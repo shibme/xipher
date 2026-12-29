@@ -45,8 +45,13 @@
   width: 17px;
   height: 17px;
 }
-.tool-tabs button:is(:hover, [aria-selected='true']) {
+.tool-tabs button[aria-selected='true'] {
   color: var(--text);
+}
+@media (hover: hover) {
+  .tool-tabs button:hover {
+    color: var(--text);
+  }
 }
 .tool-tabs [aria-selected='true'] .icon {
   color: var(--blue);
@@ -92,15 +97,19 @@
     background 0.2s,
     color 0.2s;
 }
-.me:hover {
-  background: var(--wash);
-  color: var(--text);
+@media (hover: hover) {
+  .me:hover {
+    background: var(--wash);
+    color: var(--text);
+  }
 }
 .me .badge {
   transition: scale 0.4s var(--spring);
 }
-.me:hover .badge {
-  scale: 1.08;
+@media (hover: hover) {
+  .me:hover .badge {
+    scale: 1.08;
+  }
 }
 .me-name {
   overflow: hidden;
@@ -208,6 +217,8 @@
   width: 100%;
   min-width: 0;
   padding: 0 19px;
+  -webkit-mask: linear-gradient(90deg, #000 76%, transparent 97%);
+  mask: linear-gradient(90deg, #000 76%, transparent 97%);
 }
 .link-box input {
   border: 0;
@@ -215,7 +226,11 @@
   background: none;
   color: var(--text);
   outline: none;
-  text-overflow: ellipsis;
+}
+/* Whoever goes through it can read it to the end. */
+.link-box > input:focus {
+  -webkit-mask: none;
+  mask: none;
 }
 .link-box:focus-within {
   box-shadow:
@@ -227,12 +242,14 @@
   overflow: hidden;
   color: var(--cipher);
   white-space: pre;
-  -webkit-mask: linear-gradient(90deg, #000 76%, transparent 97%);
-  mask: linear-gradient(90deg, #000 76%, transparent 97%);
   pointer-events: none;
   transition:
+    color 0.45s,
     filter 0.5s,
     opacity 0.5s;
+}
+.link-letters.settled {
+  color: var(--text);
 }
 /* The picture of the letters is on top as long as they move. */
 .link-box:has(.link-letters:not([hidden])) input {
@@ -619,6 +636,16 @@
   }
   .toast.leaving {
     animation: vanish 0.26s ease-in both;
+  }
+}
+/* Where there is room beside the card, they don't cover it. */
+@media (min-width: 1240px) {
+  .toasts {
+    justify-items: end;
+    padding-inline: 24px;
+  }
+  .toast {
+    max-width: min(420px, 50vw - 370px);
   }
 }
 @keyframes toast-in {

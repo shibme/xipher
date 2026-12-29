@@ -321,13 +321,15 @@ fieldset {
     scale 0.3s var(--spring),
     opacity 0.2s;
 }
-.button:hover {
-  border-color: var(--blue);
-  box-shadow: 0 8px 22px -12px var(--shade);
-  translate: 0 -1px;
-}
-a.button:hover .icon:last-child:not(:only-child) {
-  translate: 3px 0;
+@media (hover: hover) {
+  .button:hover {
+    border-color: var(--blue);
+    box-shadow: 0 8px 22px -12px var(--shade);
+    translate: 0 -1px;
+  }
+  a.button:hover .icon:last-child:not(:only-child) {
+    translate: 3px 0;
+  }
 }
 .button:active {
   translate: 0 1px;
@@ -350,10 +352,12 @@ a.button:hover .icon:last-child:not(:only-child) {
   rotate: 18deg;
   opacity: 0;
 }
-.button.primary:hover {
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.34),
-    0 18px 34px -14px var(--button-glow);
+@media (hover: hover) {
+  .button.primary:hover {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.34),
+      0 18px 34px -14px var(--button-glow);
+  }
 }
 .button:disabled {
   border-color: var(--line);
@@ -385,8 +389,10 @@ a.button:hover .icon:last-child:not(:only-child) {
   text-decoration-color: color-mix(in srgb, var(--blue) 38%, transparent);
   text-underline-offset: 3px;
 }
-.link:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
 /* A marker that slides to the chosen one of several. JavaScript says where that is. */
@@ -468,11 +474,13 @@ a.button:hover .icon:last-child:not(:only-child) {
 .logo .half {
   transition: transform 0.6s var(--spring);
 }
-.brand:hover .left {
-  transform: translate(-1px, 0);
-}
-.brand:hover .right {
-  transform: translate(1px, 0);
+@media (hover: hover) {
+  .brand:hover .left {
+    transform: translate(-1px, 0);
+  }
+  .brand:hover .right {
+    transform: translate(1px, 0);
+  }
 }
 .top nav {
   display: flex;
@@ -497,8 +505,13 @@ a.button:hover .icon:last-child:not(:only-child) {
   white-space: nowrap;
   transition: color 0.2s;
 }
-.top nav a:is(:hover, [aria-current]) {
+.top nav a[aria-current] {
   color: var(--text);
+}
+@media (hover: hover) {
+  .top nav a:hover {
+    color: var(--text);
+  }
 }
 .top nav [aria-current] {
   color: var(--blue);
@@ -522,9 +535,11 @@ a.button:hover .icon:last-child:not(:only-child) {
     color 0.2s,
     background 0.2s;
 }
-.tool-button:hover {
-  background: var(--wash);
-  color: var(--text);
+@media (hover: hover) {
+  .tool-button:hover {
+    background: var(--wash);
+    color: var(--text);
+  }
 }
 .tool-button.copy .icon,
 [data-theme-switch] .icon {
@@ -565,9 +580,11 @@ a.button:hover .icon:last-child:not(:only-child) {
 .search-button span {
   margin-right: 20px;
 }
-.search-button:hover {
-  border-color: var(--line-strong);
-  color: var(--text);
+@media (hover: hover) {
+  .search-button:hover {
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
 }
 kbd {
   display: inline-grid;
@@ -624,8 +641,10 @@ kbd {
   font-size: 0.92rem;
   transition: color 0.2s;
 }
-.bottom nav a:hover {
-  color: var(--blue);
+@media (hover: hover) {
+  .bottom nav a:hover {
+    color: var(--blue);
+  }
 }
 
 @keyframes pop {
@@ -699,10 +718,12 @@ kbd {
   animation: nudge 0.42s var(--ease);
 }
 
-@media (prefers-reduced-motion: no-preference) {
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .button.primary:not(:disabled):hover::before {
     animation: sheen 0.9s var(--ease);
   }
+}
+@media (prefers-reduced-motion: no-preference) {
   .button.primary.busy::before {
     display: block;
     animation: sheen 1.1s ease-in-out infinite;
@@ -727,6 +748,17 @@ kbd {
   :root.switching .top,
   :root.switching .bottom {
     view-transition-name: none;
+  }
+  /* Behind the edge of the circle, everything has its new color at once. */
+  :root.switching *,
+  :root.switching ::before,
+  :root.switching ::after {
+    transition: none !important;
+  }
+  /* The page goes before it loads again. */
+  :root.leaving main {
+    opacity: 0;
+    transition: opacity 0.16s ease-in;
   }
 }
 @keyframes rise-in {

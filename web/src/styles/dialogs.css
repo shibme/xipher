@@ -133,8 +133,10 @@ form > * + .note {
     background 0.25s,
     translate 0.35s var(--ease);
 }
-.choice:hover {
-  background: var(--wash);
+@media (hover: hover) {
+  .choice:hover {
+    background: var(--wash);
+  }
 }
 .choice-icon {
   display: grid;
@@ -153,9 +155,15 @@ form > * + .note {
   width: 24px;
   height: 24px;
 }
-.choice:is(:hover, :focus-visible) .choice-icon {
+.choice:focus-visible .choice-icon {
   background: linear-gradient(135deg, var(--button-a), var(--button-b));
   color: var(--button-text);
+}
+@media (hover: hover) {
+  .choice:hover .choice-icon {
+    background: linear-gradient(135deg, var(--button-a), var(--button-b));
+    color: var(--button-text);
+  }
 }
 .choice-text {
   flex: 1;
@@ -176,9 +184,11 @@ form > * + .note {
   color: var(--faint);
   transition: translate 0.35s var(--ease);
 }
-.choice:hover .choice-arrow {
-  color: var(--blue);
-  translate: 3px 0;
+@media (hover: hover) {
+  .choice:hover .choice-arrow {
+    color: var(--blue);
+    translate: 3px 0;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .sheet-page:not([hidden]) .choice {
@@ -258,8 +268,10 @@ form > * + .note {
   vertical-align: -0.22em;
   transition: rotate 0.5s var(--spring);
 }
-.hint .link:hover .icon {
-  rotate: 90deg;
+@media (hover: hover) {
+  .hint .link:hover .icon {
+    rotate: 90deg;
+  }
 }
 .field-box {
   position: relative;
@@ -384,9 +396,13 @@ form > * + .note {
   cursor: pointer;
   transition: color 0.25s;
 }
-.segments label:hover,
 .segments input:checked + label {
   color: var(--text);
+}
+@media (hover: hover) {
+  .segments label:hover {
+    color: var(--text);
+  }
 }
 .segments input:focus-visible + label {
   outline: 2px solid var(--blue);
@@ -516,8 +532,13 @@ form > * + .note {
   text-overflow: ellipsis;
   transition: background 0.2s;
 }
-.person-name input:not([readonly]):is(:hover, :focus) {
+.person-name input:not([readonly]):focus {
   background: var(--wash);
+}
+@media (hover: hover) {
+  .person-name input:not([readonly]):hover {
+    background: var(--wash);
+  }
 }
 .person-name input:not([readonly]):focus {
   box-shadow: 0 0 0 2px var(--blue);
@@ -571,8 +592,10 @@ form > * + .note {
     box-shadow 0.35s var(--ease),
     translate 0.35s var(--ease);
 }
-.app-button:hover {
-  translate: 0 -1px;
+@media (hover: hover) {
+  .app-button:hover {
+    translate: 0 -1px;
+  }
 }
 .app-button.decrypt-button {
   --button-a: light-dark(#946000, #eec27d);
