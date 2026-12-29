@@ -1,0 +1,205 @@
+/* Pages for a single task: a terminal asks for the key, or a public key comes from another website. */
+.task {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: calc(100svh - var(--top));
+  padding: 32px 18px 72px;
+}
+.task > .stream {
+  z-index: -1;
+}
+.task-card {
+  width: min(500px, 100%);
+  padding: 40px 34px 34px;
+  overflow: hidden;
+  border-radius: 30px;
+  text-align: center;
+}
+.task-step h1 {
+  margin-top: 30px;
+  font-size: clamp(1.55rem, 1.2rem + 1.3vw, 1.95rem);
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.task-step > p {
+  margin-top: 12px;
+  color: var(--soft);
+}
+.task-step h1 a {
+  color: var(--blue);
+}
+.task-step h1 a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 2px;
+}
+.task-step .panel-actions {
+  justify-content: center;
+  margin-top: 26px;
+}
+.task-step .panel-actions .button {
+  flex: 1 1 140px;
+}
+.task-note {
+  min-height: 1.5em;
+  font-size: 0.92rem;
+  font-weight: 540;
+}
+[data-auth='wait'] .task-step:not([data-step='wait']),
+[data-auth='ask'] .task-step:not([data-step='ask']),
+[data-auth='done'] .task-step:not([data-step='done']),
+[data-auth='declined'] .task-step:not([data-step='declined']),
+[data-auth='empty'] .task-step:not([data-step='empty']),
+[data-auth='invalid'] .task-step:not([data-step='invalid']) {
+  display: none;
+}
+.task-card:is([data-auth='done'], [data-auth='declined'], [data-auth='invalid']) > .route {
+  display: none;
+}
+.task-card:is([data-auth='done'], [data-auth='declined']) h1 {
+  margin-top: 22px;
+}
+.task-card[data-auth='invalid'] h1 {
+  margin-top: 0;
+}
+.task-step > .session-code {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+  color: var(--text);
+  font: 640 1.5rem/1 var(--mono);
+}
+.session-code span {
+  padding: 13px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--field);
+  letter-spacing: 0.05em;
+}
+.outcome {
+  display: inline-grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: light-dark(rgb(14 38 84 / 0.08), rgb(178 208 255 / 0.1));
+  color: var(--soft);
+}
+.outcome.open {
+  background: var(--open-wash);
+  color: var(--open);
+}
+.outcome .icon {
+  width: 36px;
+  height: 36px;
+  stroke-width: 2;
+  stroke-dasharray: 60;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .js .task-card {
+    animation: rise 0.8s var(--ease) backwards;
+  }
+  .task-card:not([data-auth='wait']) .task-step {
+    animation: rise 0.5s var(--ease);
+  }
+  .outcome {
+    animation: pop 0.6s var(--spring);
+  }
+  .outcome .icon {
+    animation: draw 0.7s 0.15s var(--ease) backwards;
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 60;
+  }
+}
+
+/* XKMS */
+.xkms {
+  max-width: calc(1080px + 2 * var(--edge));
+  margin: auto;
+  padding: clamp(40px, 6vw, 72px) var(--edge) clamp(56px, 8vw, 104px);
+}
+.xkms-run {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 26px clamp(28px, 5vw, 64px);
+  align-items: center;
+  margin-block: clamp(48px, 7vw, 88px);
+}
+.xkms-run h2 {
+  font-size: clamp(1.9rem, 1.3rem + 2vw, 2.7rem);
+  letter-spacing: -0.035em;
+}
+.xkms-run p {
+  margin-top: 14px;
+  color: var(--soft);
+}
+.xkms-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.xkms-links a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  font-size: 0.93rem;
+  font-weight: 540;
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+}
+.xkms-links a:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.xkms-links .icon {
+  width: 18px;
+  color: var(--blue);
+}
+@media (max-width: 860px) {
+  .xkms-run {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A page that doesn't exist */
+.missing {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 20px;
+  min-height: 78svh;
+  padding: 60px var(--edge);
+  text-align: center;
+}
+.missing > .stream {
+  z-index: -1;
+}
+.missing h1 {
+  font-size: clamp(2.1rem, 1.4rem + 3vw, 3.5rem);
+  letter-spacing: -0.04em;
+}
+.missing-code {
+  color: var(--cipher);
+  font: 650 clamp(1.4rem, 5.6vw, 3.2rem) / 1.2 var(--mono);
+}
+.missing .lead {
+  max-width: 48ch;
+}
+.missing .actions {
+  justify-content: center;
+}

@@ -1,0 +1,512 @@
+/* The documentation */
+[data-page='docs'] {
+  --wide: 1312px;
+}
+.bar {
+  display: none;
+}
+.reading {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--blue-b), var(--blue-a));
+  scale: 0 1;
+  transform-origin: 0;
+}
+@supports (animation-timeline: scroll()) {
+  .reading {
+    animation: fill linear both !important;
+    animation-timeline: scroll(root) !important;
+  }
+}
+
+/* The cover */
+.cover {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(40px, 6.4vw, 84px) var(--edge) clamp(36px, 5vw, 64px);
+  border-bottom: 1px solid var(--line);
+}
+.cover > .stream {
+  z-index: -1;
+}
+.cover-inner {
+  max-width: 1000px;
+  margin: auto;
+  text-align: center;
+}
+.cover h1 {
+  font-size: clamp(2.35rem, 1.2rem + 4.6vw, 4.5rem);
+  font-stretch: 118%;
+  font-weight: 700;
+  letter-spacing: -0.042em;
+  line-height: 1.02;
+}
+.cover .lead {
+  max-width: 62ch;
+  margin: 20px auto 0;
+}
+.cover .actions {
+  justify-content: center;
+  margin-top: 28px;
+}
+.cover-search {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: min(560px, 100%);
+  min-height: 58px;
+  margin: 30px auto 0;
+  padding: 0 17px 0 20px;
+  border-radius: 20px;
+  color: var(--faint);
+  text-align: left;
+  transition:
+    color 0.2s,
+    translate 0.35s var(--ease);
+}
+.cover-search:hover {
+  color: var(--text);
+  translate: 0 -2px;
+}
+.cover-search .icon {
+  color: var(--blue);
+}
+.cover-search span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tasks {
+  margin-top: 34px;
+}
+.tasks ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.task-link {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  height: 100%;
+  padding: 16px 17px 15px;
+  border-radius: 21px;
+  text-align: left;
+  transition: translate 0.4s var(--ease);
+}
+.task-link:hover {
+  translate: 0 -3px;
+}
+.task-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 9px;
+  border-radius: 13px;
+  background: var(--wash);
+  color: var(--blue);
+  transition:
+    background 0.25s,
+    color 0.25s;
+}
+.task-link:hover .task-icon {
+  background: linear-gradient(135deg, var(--button-a), var(--button-b));
+  color: var(--button-text);
+}
+.task-link strong {
+  font-size: 1rem;
+  font-weight: 620;
+  letter-spacing: -0.008em;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.task-link small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+  color: var(--blue);
+  font-size: 0.875rem;
+  font-weight: 540;
+}
+.task-link small .icon {
+  width: 15px;
+  height: 15px;
+  transition: translate 0.35s var(--ease);
+}
+.task-link:hover small .icon {
+  translate: 3px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .js .cover-inner > * {
+    animation: rise 0.8s var(--ease) backwards;
+  }
+  .js .cover-inner > :nth-child(2) {
+    animation-delay: 0.06s;
+  }
+  .js .cover-inner > :nth-child(3) {
+    animation-delay: 0.12s;
+  }
+  .js .cover-inner > :nth-child(4) {
+    animation-delay: 0.18s;
+  }
+}
+
+/* Contents on the left, the text, and what is in this part on the right */
+.docs-body {
+  display: grid;
+  grid-template-columns: 226px minmax(0, 752px) 206px;
+  justify-content: space-between;
+  gap: clamp(26px, 3.2vw, 52px);
+  max-width: calc(var(--wide) + 2 * var(--edge));
+  margin: auto;
+  padding-inline: var(--edge);
+}
+.contents,
+.rail {
+  position: sticky;
+  top: var(--top);
+  max-height: calc(100dvh - var(--top));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.contents {
+  margin-left: -12px;
+  padding: 34px 0 40px;
+}
+.contents-group + .contents-group {
+  margin-top: 20px;
+}
+.contents-group > h2 {
+  padding: 0 12px 5px;
+  color: var(--faint);
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  font-stretch: 100%;
+  font-weight: 560;
+  letter-spacing: 0;
+}
+.contents-group > ol > li > a {
+  display: block;
+  padding: 6px 12px;
+  border-radius: 11px;
+  color: var(--soft);
+  font-size: 0.94rem;
+  font-weight: 560;
+  line-height: 1.4;
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+.contents a:hover {
+  color: var(--text);
+}
+.contents-group .now > a {
+  background: var(--wash);
+  color: var(--blue);
+}
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.45s var(--ease);
+}
+.fold > ol,
+.rail > ol {
+  position: relative;
+}
+.fold > ol {
+  min-height: 0;
+  margin-left: 17px;
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0.45s;
+}
+.now > .fold,
+:root:not(.js) .fold {
+  grid-template-rows: 1fr;
+}
+.now > .fold > ol,
+:root:not(.js) .fold > ol {
+  visibility: visible;
+}
+:is(.fold, .rail) > ol::before,
+:is(.fold, .rail) > ol::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 2px;
+  border-radius: 2px;
+}
+:is(.fold, .rail) > ol::before {
+  inset-block: 4px;
+  background: var(--line);
+}
+:is(.fold, .rail) > ol::after {
+  top: 0;
+  height: var(--mark-height, 0);
+  background: linear-gradient(var(--blue-a), var(--blue-b));
+  translate: 0 var(--mark-top, 0);
+  transition:
+    translate 0.4s var(--ease),
+    height 0.4s var(--ease);
+}
+:is(.fold, .rail) li a {
+  display: block;
+  padding: 4px 8px 4px 17px;
+  color: var(--soft);
+  font-size: 0.88rem;
+  line-height: 1.42;
+  transition: color 0.2s;
+}
+:is(.fold, .rail) li a:hover {
+  color: var(--text);
+}
+:is(.fold, .rail) [aria-current] {
+  color: var(--blue);
+  font-weight: 580;
+}
+.rail {
+  padding: 38px 0 40px;
+}
+.rail > p {
+  margin-bottom: 9px;
+  font-size: 0.88rem;
+  font-weight: 620;
+}
+.rail .h4 a {
+  padding-left: 30px;
+  color: var(--faint);
+  font-size: 0.84rem;
+}
+.rail .h4 [aria-current] {
+  color: var(--blue);
+}
+.rail-tools {
+  display: grid;
+  gap: 2px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.rail-tools > * {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-block: 4px;
+  color: var(--faint);
+  font-size: 0.86rem;
+  font-weight: 540;
+  transition: color 0.2s;
+}
+.rail-tools > :is(:hover, .done) {
+  color: var(--blue);
+}
+.rail-tools .icon {
+  width: 16px;
+}
+@media (min-width: 1181px) {
+  /* The list on the right shows the topics. */
+  .js .fold {
+    display: none;
+  }
+}
+
+/* A part opens like a chapter. */
+.part {
+  padding-block: 66px 40px;
+}
+.part + .part {
+  border-top: 1px solid var(--line);
+}
+.part-head {
+  margin-bottom: 20px;
+}
+.part-icon {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  margin-bottom: 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--button-a), var(--button-b));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.34),
+    0 16px 30px -14px var(--button-glow);
+  color: var(--button-text);
+}
+.part-icon .icon {
+  width: 26px;
+  height: 26px;
+}
+.part-head h2 {
+  scroll-margin-top: calc(var(--top) + 96px);
+  font-size: clamp(2rem, 1.4rem + 2vw, 2.95rem);
+  font-stretch: 116%;
+  letter-spacing: -0.038em;
+  line-height: 1.05;
+}
+.prose .part-head + p {
+  color: var(--soft);
+  font-size: 1.14rem;
+  line-height: 1.55;
+}
+html[data-page='docs'] {
+  scroll-padding-top: 0;
+}
+.prose :is(h3, h4) {
+  scroll-margin-top: calc(var(--top) + 26px);
+}
+.topic {
+  padding-top: 46px;
+}
+.topic > h3 {
+  margin-bottom: 13px;
+  font-size: 1.55rem;
+  letter-spacing: -0.028em;
+}
+.entry {
+  padding-top: 32px;
+}
+.entry > h4 {
+  margin-bottom: 10px;
+  font-size: 1.14rem;
+  letter-spacing: -0.015em;
+}
+.docs-end {
+  margin-block: 30px 72px;
+}
+.docs-end p {
+  display: flex;
+  gap: 14px;
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+.docs-end .icon {
+  width: 23px;
+  height: 23px;
+  color: var(--blue);
+}
+
+@media (max-width: 1180px) {
+  .docs-body {
+    grid-template-columns: 238px minmax(0, 768px);
+  }
+  .rail {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  .tasks ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .docs-body {
+    display: block;
+  }
+  .js[data-page='docs'] {
+    /* Only the bar stays when somebody scrolls. */
+    --head: 64px;
+    --top: 50px;
+  }
+  .js[data-page='docs'] .top {
+    top: calc(-1 * var(--head));
+  }
+  /* Except when somebody gets to the row above it with the keyboard. */
+  .js[data-page='docs'] .top:has(.top-inner :focus-visible) {
+    top: 0;
+  }
+  .js .bar {
+    display: block;
+    height: 50px;
+    border-top: 1px solid var(--line);
+  }
+  .bar-contents {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    height: 100%;
+    padding-inline: var(--edge);
+    font-size: 0.95rem;
+    font-weight: 580;
+    text-align: left;
+  }
+  .bar-contents:focus-visible {
+    outline-offset: -4px;
+  }
+  .bar-contents span {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bar-contents .icon {
+    color: var(--blue);
+  }
+  .bar-contents .icon:last-child {
+    width: 17px;
+    transition: rotate 0.35s var(--ease);
+  }
+  .bar-contents[aria-expanded='true'] .icon:last-child {
+    rotate: 180deg;
+  }
+  /* The contents cover the page below the bar. */
+  .js .contents-side {
+    position: fixed;
+    inset: var(--contents-top, 114px) 0 0;
+    z-index: 39;
+    background: var(--bg);
+    opacity: 0;
+    visibility: hidden;
+    translate: 0 -12px;
+    transition:
+      opacity 0.25s,
+      translate 0.35s var(--ease),
+      visibility 0.25s;
+  }
+  .js .contents-side.open {
+    opacity: 1;
+    visibility: visible;
+    translate: none;
+  }
+  .js .contents {
+    position: static;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 22px calc(var(--edge) - 12px) 60px;
+  }
+  .contents-group > ol > li > a {
+    padding-block: 9px;
+    font-size: 1.04rem;
+  }
+  .fold li a {
+    padding-block: 8px;
+    font-size: 0.97rem;
+  }
+  .part {
+    padding-top: 48px;
+  }
+}
+@media (max-width: 640px) {
+  .js[data-page='docs'] {
+    --head: 58px;
+  }
+  .cover kbd {
+    display: none;
+  }
+  .task-link {
+    padding: 14px 14px 13px;
+  }
+}
+@media (max-width: 400px) {
+  .tasks ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

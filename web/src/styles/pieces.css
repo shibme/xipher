@@ -1,0 +1,312 @@
+/* Pieces that several pages have in common. */
+
+/* Frosted glass: whatever moves behind it turns into soft light. */
+.glass {
+  position: relative;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--glass), var(--glass)) padding-box,
+    linear-gradient(160deg, var(--glass-edge), var(--line) 38%, var(--line) 70%, var(--glass-edge)) border-box;
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    0 2px 4px var(--shade),
+    0 40px 80px -40px var(--shade-deep);
+}
+
+/* A light that follows the pointer along the edge. */
+.spot {
+  position: relative;
+}
+:is(.spot, .glass)::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  background: radial-gradient(240px circle at var(--px, -400px) var(--py, -400px), var(--glow), transparent 72%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+/* The letters behind the page. They come up slowly, and without WebGL the colors behind them are enough. */
+.stream {
+  position: absolute;
+  top: calc(-1 * var(--top));
+  left: 0;
+  width: 100%;
+  /* Never more than the first screen, so that it keeps its size when the card on it grows. */
+  height: min(100% + var(--top), 100svh);
+  opacity: 0;
+  -webkit-mask: linear-gradient(#000 62%, transparent 98%);
+  mask: linear-gradient(#000 62%, transparent 98%);
+  transition: opacity 1.4s;
+  pointer-events: none;
+}
+.stream.ready {
+  opacity: 1;
+}
+
+/* The logo, put together from its two halves */
+.emblem {
+  position: relative;
+  width: var(--size);
+}
+.emblem::before {
+  content: '';
+  position: absolute;
+  inset: -70%;
+  z-index: -1;
+  --halo: light-dark(rgb(0 146 255 / 0.27), rgb(0 160 255 / 0.4));
+  background: radial-gradient(closest-side, var(--halo), color-mix(in srgb, var(--halo) 46%, transparent) 38%, color-mix(in srgb, var(--halo) 13%, transparent) 70%, transparent);
+}
+.emblem .logo {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 18px 22px light-dark(rgb(0 52 160 / 0.3), rgb(0 0 0 / 0.65)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .js .emblem::before {
+    animation:
+      halo-in 1.6s var(--ease) both,
+      breathe 7s 1.6s ease-in-out infinite;
+  }
+  .js .emblem svg {
+    animation: fade-in 0.5s both;
+  }
+  .js .emblem .left {
+    animation: join-left 1.05s var(--spring) both;
+  }
+  .js .emblem .right {
+    animation: join-right 1.05s var(--spring) both;
+  }
+  .js .emblem.pulse .left {
+    animation: part-left 0.75s var(--ease);
+  }
+  .js .emblem.pulse .right {
+    animation: part-right 0.75s var(--ease);
+  }
+}
+@keyframes halo-in {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.72;
+    scale: 1.07;
+  }
+}
+@keyframes join-left {
+  from {
+    transform: translate(-9px, 0);
+  }
+}
+@keyframes join-right {
+  from {
+    transform: translate(9px, 0);
+  }
+}
+@keyframes part-left {
+  35% {
+    transform: translate(-1.7px, 0);
+  }
+  62% {
+    transform: translate(0.3px, 0);
+  }
+}
+@keyframes part-right {
+  35% {
+    transform: translate(1.7px, 0);
+  }
+  62% {
+    transform: translate(-0.3px, 0);
+  }
+}
+
+/* A file or a terminal */
+.window {
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--window);
+  box-shadow: var(--lift);
+}
+.window-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--bar-a), var(--bar-b));
+  color: var(--bar-text);
+  font-size: 0.8rem;
+  font-weight: 540;
+}
+.window-bar i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: light-dark(#cdd5e2, #37435a);
+}
+.window-bar i + span {
+  margin-left: 8px;
+}
+.window-bar .icon {
+  width: 16px;
+  color: var(--blue);
+}
+
+/* From here to there: two places and what travels between them */
+.route {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.route b {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--lift);
+  color: var(--blue);
+}
+.route b .icon {
+  width: 26px;
+  height: 26px;
+}
+.route b .logo {
+  width: 30px;
+}
+.route i {
+  width: 74px;
+  height: 6px;
+  background: radial-gradient(circle, var(--blue) 2px, transparent 2.4px) 0 50% / 14.8px 6px repeat-x;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 22% 78%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 22% 78%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .route i {
+    animation: travel 0.8s linear infinite;
+  }
+  .route.back i {
+    animation-direction: reverse;
+  }
+}
+@keyframes travel {
+  to {
+    background-position-x: 14.8px;
+  }
+}
+
+/* A note between other things. The one that warns is amber. */
+.note {
+  display: flex;
+  gap: 11px;
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: var(--wash);
+  color: var(--soft);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.note .icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--blue);
+}
+.note.amber {
+  background: var(--amber-wash);
+  color: light-dark(#5d3b02, #f0d3a1);
+}
+.note.amber .icon {
+  color: var(--amber);
+}
+.note a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The person behind a key */
+.badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--button-a), var(--button-b));
+  color: var(--button-text);
+  font-size: 0.72rem;
+  font-weight: 680;
+  letter-spacing: 0.01em;
+}
+.badge .icon {
+  width: 16px;
+  height: 16px;
+}
+.badge.large {
+  width: 62px;
+  height: 62px;
+  font-size: 1.4rem;
+}
+.badge.large .icon {
+  width: 30px;
+  height: 30px;
+}
+
+/* Cards in a row */
+.cards {
+  display: grid;
+  gap: 16px;
+}
+.cards.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.card {
+  padding: 24px 25px 26px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: linear-gradient(170deg, var(--surface), light-dark(#f9fbfe, #0f141e));
+  transition:
+    translate 0.4s var(--ease),
+    box-shadow 0.4s;
+}
+.card-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 17px;
+  border-radius: 14px;
+  background: var(--wash);
+  color: var(--blue);
+}
+.card-icon .icon {
+  width: 23px;
+  height: 23px;
+}
+.card :is(h2, h3) {
+  margin-bottom: 7px;
+  font-size: 1.13rem;
+  letter-spacing: -0.015em;
+}
+.card p {
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+@media (max-width: 860px) {
+  .cards.three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

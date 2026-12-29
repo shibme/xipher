@@ -1,0 +1,22 @@
+{
+  "name": "xipher-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.ts",
+    "start": "node serve.ts",
+    "check": "tsc",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@fontsource-variable/mona-sans": "^6.0.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "highlight.js": "^11.13.0",
+    "marked": "^18.4.4",
+    "typescript": "^7.1.2"
+  }
+}

@@ -249,21 +249,25 @@ jobs:
             z.write("web/wasm/xipher.wasm", "xipher.wasm")
             z.write("web/wasm/xipher.js", "xipher.js")
         PY
-    - name: Prepare and package web assets
+    - name: Set up Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: '26'
+    - name: Build web app
+      working-directory: web
+      run: |
+        npm ci --ignore-scripts
+        npm run build
+    - name: Package web app
       run: |
         set -euo pipefail
-        rm -rf .ignore
-        mkdir -p .ignore
-        cp -r web .ignore
-        sed -i "s/xipher-cache/xipher-v${GITHUB_REF_NAME#v}/g" .ignore/web/js/service-worker.js .ignore/web/js/xipher.js
-        sed -i "s|<span class=\"xipher-version\">[^<]*</span>|<span class=\"xipher-version\">${GITHUB_REF_NAME#v}</span>|g" .ignore/web/index.html .ignore/web/docs/index.html
         python3 - <<'PY'
         import os, zipfile
         with zipfile.ZipFile("xipher-web.zip", "w", zipfile.ZIP_DEFLATED) as z:
-            for root, _, files in os.walk(".ignore/web"):
+            for root, _, files in os.walk("web/build"):
                 for name in files:
                     full = os.path.join(root, name)
-                    rel = os.path.relpath(full, ".ignore/web")
+                    rel = os.path.relpath(full, "web/build")
                     z.write(full, rel)
         PY
     - name: Upload release assets

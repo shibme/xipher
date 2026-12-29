@@ -1,0 +1,153 @@
+/* The start page: letters stream through the logo, and the app is right below it. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: calc(100svh - var(--top));
+  padding: clamp(22px, 4.4svh, 60px) var(--edge) clamp(26px, 4svh, 48px);
+}
+.hero::before,
+.cover::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--top)) 0 0;
+  z-index: -2;
+  background:
+    radial-gradient(42% 62% at 96% 30%, light-dark(rgb(0 118 255 / 0.17), rgb(0 92 255 / 0.27)), transparent),
+    radial-gradient(38% 56% at 2% 34%, light-dark(rgb(20 160 110 / 0.13), rgb(20 140 104 / 0.17)), transparent),
+    radial-gradient(60% 40% at 50% 104%, light-dark(rgb(0 170 255 / 0.1), rgb(0 130 255 / 0.12)), transparent);
+  -webkit-mask: linear-gradient(#000 70%, transparent);
+  mask: linear-gradient(#000 70%, transparent);
+}
+.hero > .stream {
+  z-index: -1;
+}
+[data-page='home']:not(.past-hero) .top::before {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--bg) 42%, transparent);
+}
+/* The card grows downwards, so that everything above it stays where it is. */
+.hero-inner {
+  width: 100%;
+  max-width: 1060px;
+  margin: clamp(0px, 42svh - 340px, 150px) auto 0;
+  text-align: center;
+}
+.hero .emblem {
+  --size: clamp(58px, 38px + 4.6svh, 96px);
+  margin: 0 auto clamp(14px, 2.6svh, 26px);
+}
+.hero h1 {
+  font-size: clamp(2.35rem, 1.2rem + 5.1vw, 5rem);
+  font-stretch: 118%;
+  font-weight: 700;
+  letter-spacing: -0.042em;
+  line-height: 1.02;
+}
+.hero h1:has(bdi:empty) {
+  visibility: hidden;
+}
+.hero h1 bdi {
+  overflow-wrap: anywhere;
+  color: var(--blue);
+}
+.hero [data-words] {
+  width: fit-content;
+  margin: auto;
+}
+.hero .lead {
+  max-width: 56ch;
+  margin: clamp(10px, 1.7svh, 18px) auto 0;
+  text-wrap: balance;
+}
+.hero-text {
+  margin-bottom: clamp(20px, 3.6svh, 40px);
+}
+/* The first thing that somebody reads depends on the link that they have opened. */
+.hero-words,
+:root[data-view='open'] .hero-words[data-view='self'],
+:root[data-view='send'] .hero-words[data-view='self'] {
+  display: none;
+}
+.hero-words[data-view='self'],
+:root[data-view='open'] .hero-words[data-view='open'],
+:root[data-view='send'] .hero-words[data-view='send'] {
+  display: block;
+}
+:root[data-view='send'] .hero h1,
+:root[data-view='open'] .hero h1 {
+  font-size: clamp(2.1rem, 1.3rem + 3.4vw, 3.9rem);
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 26px;
+  margin-top: clamp(18px, 3.2svh, 32px);
+}
+.facts li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+  font-size: 0.92rem;
+  font-weight: 540;
+}
+.facts .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--blue);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .js .hero-words > *,
+  .js .hero .tool,
+  .js .facts {
+    animation: rise 0.9s var(--ease) backwards;
+  }
+  .js .hero-words > h1 {
+    animation-delay: 0.08s;
+  }
+  .js .hero-words > .lead {
+    animation-delay: 0.16s;
+  }
+  .js .hero .tool {
+    animation-delay: 0.24s;
+  }
+  .js .facts {
+    animation-delay: 0.36s;
+  }
+}
+/* On low screens, such as those of small laptops, the whole card still has to fit in. */
+@media (min-width: 900px) and (max-height: 760px) {
+  .hero {
+    padding-top: 16px;
+  }
+  .hero .emblem {
+    --size: 54px;
+    margin-bottom: 12px;
+  }
+  .hero h1 {
+    font-size: 3.9rem;
+  }
+  .hero .lead {
+    max-width: none;
+    margin-top: 8px;
+  }
+  .hero-text {
+    margin-bottom: 20px;
+  }
+}
+@media (max-width: 640px) {
+  .hero {
+    padding-inline: 12px;
+  }
+  .hero-text {
+    padding-inline: 8px;
+  }
+  .facts {
+    gap: 7px 18px;
+  }
+  .facts li {
+    font-size: 0.86rem;
+  }
+}

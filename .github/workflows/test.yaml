@@ -73,6 +73,37 @@ jobs:
         sh rust/scripts/build-wasm.sh web/wasm
     - name: WASM smoke test
       run: node rust/test-wasm.cjs
+    - name: Keep WASM for the web test
+      uses: actions/upload-artifact@v7
+      with:
+        name: wasm
+        path: web/wasm
+        if-no-files-found: error
+        retention-days: 1
+
+  web-test:
+    name: Web Test
+    needs: rust-test
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Set up Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: '26'
+    - name: Download WASM
+      uses: actions/download-artifact@v8
+      with:
+        name: wasm
+        path: web/wasm
+    - name: Check, build and test
+      working-directory: web
+      run: |
+        npm ci --ignore-scripts
+        npm run check
+        npm run build
+        npm test
 
   build-test:
     name: Build Test

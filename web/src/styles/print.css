@@ -1,0 +1,87 @@
+/* On paper: everything is open, and nothing moves. */
+@media print {
+  :root {
+    color-scheme: light;
+    --bg: #fff;
+    --dark: 0;
+  }
+  body {
+    font-size: 10pt;
+  }
+  .skip,
+  .top,
+  .bottom,
+  .fold,
+  .rail,
+  .stream,
+  .cover-search,
+  .tasks,
+  .copy,
+  .tab-list,
+  .docs-end {
+    display: none !important;
+  }
+  .cover {
+    padding: 0;
+    border: 0;
+  }
+  .cover::before {
+    display: none;
+  }
+  .cover-inner {
+    text-align: left;
+  }
+  .docs-body {
+    display: block;
+    padding: 0;
+  }
+  /* The contents fill the first page. */
+  .js .contents-side {
+    position: static;
+    margin-top: 24pt;
+    opacity: 1;
+    visibility: visible;
+    translate: none;
+  }
+  .contents {
+    position: static;
+    columns: 2;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+  }
+  .contents-group {
+    break-inside: avoid;
+  }
+  .contents-group > ol > li > a {
+    padding: 3px 0;
+    background: none !important;
+    color: var(--text) !important;
+  }
+  .contents-group > h2 {
+    padding-inline: 0;
+  }
+  .js .tabs .tab-panel,
+  .js .tab-title {
+    display: block !important;
+    visibility: visible !important;
+  }
+  .part {
+    break-before: page;
+    padding-top: 0;
+  }
+  .code pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  :is(h2, h3, h4, .part-head) {
+    break-after: avoid;
+  }
+  :is(.code, .alert, .table tr, .figure) {
+    break-inside: avoid;
+  }
+  * {
+    animation: none !important;
+    box-shadow: none !important;
+  }
+}

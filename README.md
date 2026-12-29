@@ -57,7 +57,7 @@ See the [library guide](https://xipher.org/docs/#lib-usage) for Go derive-key/en
 
 ### Web Interface
 
-Try it out at [xipher.org](https://xipher.org). Keys are generated and stored in your browser, and all encryption happens locally. See the [web app guide](https://xipher.org/docs/#web-overview) for the full send/receive flow.
+Try it out at [xipher.org](https://xipher.org). You choose your key when you first need one: a passkey, a password, a secret key, or one from your organization. It stays in your browser, and all encryption happens there. See the [web app guide](https://xipher.org/docs/#web-overview) for the full send/receive flow.
 
 ### CLI, GitHub Action, WebAssembly & self-hosting
 

@@ -2,6 +2,8 @@
 dist/*
 .ignore/*
 web/wasm/*
+web/build/
+web/build-*/
 
 # Local agent/tooling state
 .claude/settings.local.json
