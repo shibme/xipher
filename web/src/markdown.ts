@@ -36,7 +36,7 @@ const ALERTS: Record<string, { title: string; icon: IconName }> = {
   warning: { title: 'Watch out', icon: 'warning' },
 };
 
-const LANGUAGES: Record<string, string> = { bash: 'Shell', powershell: 'PowerShell', go: 'Go', rust: 'Rust', javascript: 'JavaScript', html: 'HTML', json: 'JSON', yaml: 'YAML', c: 'C', text: 'Text' };
+const LANGUAGES: Record<string, string> = { bash: 'Shell', powershell: 'PowerShell', go: 'Go', rust: 'Rust', javascript: 'JavaScript', html: 'HTML', json: 'JSON', yaml: 'YAML', ini: 'INI', c: 'C', text: 'Text' };
 
 export const codeBlock = (code: string, language = 'text'): Html => {
   const name = LANGUAGES[language];

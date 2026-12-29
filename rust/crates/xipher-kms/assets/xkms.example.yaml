@@ -4,10 +4,11 @@ server:
   host: 0.0.0.0
   port: 8080
 
-# Master seed file: read once at startup, validated (>= 64 bytes, high entropy),
-# loaded into memory, then DELETED from the filesystem as soon as XKMS is ready.
-# If the start fails, the file stays for the next one. Raw, hex, or base64.
-seed_file: /run/secrets/xkms.seed
+# All keys are calculated from one seed. Drop it in here before XKMS starts: at least
+# 64 random bytes, as they are, as hex, or as Base64. Where it comes from is up to you:
+# a KMS, an HSM, a secret manager or your own script. XKMS keeps it in memory and
+# deletes the file as soon as it is ready. If the start fails, the file stays.
+seed_file: /run/xkms/seed
 
 # Refuse any other seed, because it would give everybody other keys. XKMS logs
 # the fingerprint of its seed at every start. Optional.

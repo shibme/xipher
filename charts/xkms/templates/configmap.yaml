@@ -52,12 +52,12 @@ data:
     credential:
       seed: {{ .Values.config.credential.seed }}
       key: {{ .Values.config.credential.key }}
-      timeout: {{ .Values.config.credential.timeout }}
+      timeout: {{ .Values.config.credential.timeout | int64 }}
 
     {{- with .Values.config.login }}
     login:
       {{- if hasKey . "redirect_delay" }}
-      redirect_delay: {{ .redirect_delay }}
+      redirect_delay: {{ .redirect_delay | int64 }}
       {{- end }}
       {{- if hasKey . "remember" }}
       remember: {{ .remember }}

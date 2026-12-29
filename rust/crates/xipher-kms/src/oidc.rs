@@ -69,7 +69,7 @@ impl Authenticator {
         let http = reqwest::Client::builder()
             .timeout(PROVIDER_TIMEOUT)
             .build()
-            .map_err(|e| format!("provider {:?}: {e}", cfg.name))?;
+            .map_err(|e| format!("provider {:?}: {}", cfg.name, explain(e)))?;
         let discovery_url = format!(
             "{}/.well-known/openid-configuration",
             cfg.issuer_url.trim_end_matches('/')

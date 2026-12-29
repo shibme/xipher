@@ -617,6 +617,8 @@ Xipher KMS, or XKMS, is a [credential provider](#provider-overview) that you run
 
 XKMS calculates every key from one master seed and from who somebody is. The same user, group or service always gets the same key, and there is no database with keys that could leak.
 
+The seed comes from you. [Drop it in](#xkms-seed) before XKMS starts, from a KMS, an HSM, a secret manager or a script of your own. XKMS doesn't care which of them it is.
+
 > [!WARNING]
 > Whoever has the master seed can calculate the key of everybody. Run XKMS where that much trust is acceptable.
 
@@ -637,8 +639,8 @@ server:
   host: 0.0.0.0
   port: 8080
 
-# The file with the master seed. XKMS deletes it as soon as it runs (see below).
-seed_file: /run/secrets/xkms.seed
+# Where XKMS finds the master seed when it starts. It deletes the file (see below).
+seed_file: /run/xkms/seed
 
 # Refuse any other seed. XKMS shows the fingerprint when it starts. Optional.
 # seed_fingerprint: b2a0-494e-0418-2545-aa32-7e6a-6ce9-b179
@@ -715,23 +717,122 @@ xipher_urls:
 
 <a id="xkms-seed"></a>
 
-### Master seed
+### Drop in the seed
 
-The master seed needs at least **64 random bytes**. XKMS reads it as raw bytes, or as hexadecimal text or Base64 on one line:
+All keys come from one master seed. Something has to put it into the file `seed_file` before XKMS starts, and what that is doesn't matter to XKMS: a KMS, an HSM, a secret manager or a script of your own. XKMS reads the file, keeps the seed in memory, and **deletes the file** as soon as it is ready.
+
+Only three things matter:
+
+- **The seed is random** and has at least 64 bytes. Write them as they are, or as hexadecimal text or Base64 on one line.
+- **It is the same at every start.** With another seed, everybody gets other keys.
+- **The file is in memory**, for example below `/run` on Linux, and nobody else can read it. From a disk, somebody could restore it after XKMS has deleted it.
+
+Here are a few ways to do it:
+
+<!-- tabs -->
+
+**AWS KMS**
+
+KMS calculates the seed from a key that never leaves it. The result is always the same, so the seed isn't stored anywhere.
 
 ```bash
-# 96 random bytes, as hexadecimal text
-openssl rand -hex 96 > /run/secrets/xkms.seed
+# Once: create the key and note its ARN
+aws kms create-key --key-spec HMAC_512 --key-usage GENERATE_VERIFY_MAC
+
+# Before every start
+aws kms generate-mac --key-id "$KEY_ARN" --mac-algorithm HMAC_SHA_512 \
+  --message "$(printf %s xkms | base64)" \
+  --query Mac --output text > /run/xkms/seed
 ```
 
-When XKMS starts, it reads the file, checks that the seed is long and random enough, and keeps it in memory. As soon as it is ready, it **deletes the file**. If the start fails, for example because an identity provider doesn't answer, the file stays there for the next one.
+**Google Cloud KMS**
 
-XKMS keeps one copy of the seed in memory and wipes all others. On Linux and macOS, it keeps this copy out of swap and crash dumps, and writes a warning to its log if the system doesn't allow that. When it stops, it wipes this copy as well. On Linux, XKMS also warns you if the file was on a disk, where somebody could restore it.
+Cloud KMS calculates the seed from a key that never leaves it. The result is always the same, so the seed isn't stored anywhere.
 
-With another seed, everybody would get other keys. So when XKMS starts, it shows a fingerprint of the seed, which gives nothing away about the seed itself. Put it into the configuration as `seed_fingerprint`, and XKMS refuses any other seed from then on.
+```bash
+# Once: create the key
+gcloud kms keys create xkms --keyring prod --location europe-west1 \
+  --purpose mac --default-algorithm hmac-sha512
+
+# Before every start, always with the same version of the key
+printf %s xkms | gcloud kms mac-sign --version 1 \
+  --key xkms --keyring prod --location europe-west1 \
+  --input-file - --signature-file /run/xkms/seed
+```
+
+**HSM**
+
+Every HSM that speaks PKCS#11 can calculate the seed from a key that never leaves it. This is how it works with the tools of OpenSC.
+
+```bash
+# Once: create the key
+pkcs11-tool --module /usr/lib/hsm.so --login --pin env:PIN \
+  --keygen --key-type GENERIC:64 --label xkms --usage-sign --sensitive
+
+# Before every start
+printf %s xkms | pkcs11-tool --module /usr/lib/hsm.so --login --pin env:PIN \
+  --sign --mechanism SHA512-HMAC --label xkms --output-file /run/xkms/seed
+```
+
+**Secret manager**
+
+You create the seed once, and the secret manager keeps it. This is how it works with HashiCorp Vault.
+
+```bash
+# Once: create the seed
+openssl rand -hex 96 | vault kv put -mount=secret xkms seed=-
+
+# Before every start
+vault kv get -mount=secret -field=seed xkms > /run/xkms/seed
+```
+
+**By hand**
+
+This is enough to try XKMS. Keep a copy if you want to start it again with the same keys, because XKMS deletes the file.
+
+```bash
+openssl rand -hex 96 > /run/xkms/seed
+```
+
+<!-- /tabs -->
 
 > [!WARNING]
-> Every key depends on the seed. Keep a safe copy before you write it to the file. As soon as XKMS has deleted the file, the seed only exists in the memory of the running process.
+> Whoever can get the seed can calculate the key of everybody, so only XKMS should have the right to do that. And if the seed is lost, so are all keys. Protect a key in a KMS or an HSM from being deleted, and keep a safe copy of a seed that you have made yourself.
+
+#### Before every start
+
+On [Kubernetes](#xkms-helm), an init container drops the seed in. On a server, systemd can do it, also after a crash. The script in `ExecStartPre` is yours and contains one of the ways above:
+
+```ini
+# /etc/systemd/system/xkms.service
+[Unit]
+Description=Xipher KMS
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+# Creates /run/xkms, which only exists in memory
+RuntimeDirectory=xkms
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/local/bin/xkms-seed
+ExecStart=/usr/local/bin/xipher kms --config /etc/xkms.yaml
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+#### Never another seed
+
+When XKMS starts, it shows a fingerprint of the seed, which gives nothing away about the seed itself. Put it into the configuration as `seed_fingerprint`, and XKMS refuses any other seed from then on.
+
+#### What XKMS does with it
+
+XKMS refuses a seed that is too short or obviously not random, such as a file full of zeros. It can't notice more than that. The hash of a password looks perfectly random, for example, but somebody could guess the password.
+
+If the start fails, for example because an identity provider doesn't answer, the file stays there for the next one. As soon as XKMS runs, the file is gone, and there is one copy of the seed in memory. All others are wiped. On Linux and macOS, XKMS keeps this copy out of swap and crash dumps, and writes a warning to its log if the system doesn't allow that. When it stops, it wipes this copy as well. On Linux, XKMS also warns you if the file was on a disk.
 
 <a id="xkms-auth"></a>
 
@@ -898,25 +999,66 @@ config:
 
 #### Bring in the seed
 
-The container expects the master seed as a file at `config.seed_file`, which is `/var/run/xkms/seed` unless you change it. XKMS deletes the file, so write it anew for every start, for example with an init container:
+The chart mounts a volume named `xipher-run` that only exists in memory. Let an init container [drop the seed](#xkms-seed) in there, as `/var/run/xkms/seed`. Any image that can get your seed will do:
+
+<!-- tabs -->
+
+**AWS KMS**
 
 ```yaml
 initContainers:
-  - name: seed-injector
-    image: busybox
-    command: ["/bin/sh", "-c", "cp /vault/secrets/seed /var/run/xkms/seed"]
+  - name: seed
+    image: amazon/aws-cli:2.44.10
+    command: ["sh", "-ec"]
+    args:
+      - |
+        aws kms generate-mac --key-id "$KEY_ARN" --mac-algorithm HMAC_SHA_512 \
+          --message "$(printf %s xkms | base64)" \
+          --query Mac --output text > /var/run/xkms/seed
+    env:
+      - name: KEY_ARN
+        value: arn:aws:kms:eu-central-1:111122223333:key/...
+      # The AWS CLI writes temporary credentials there.
+      - name: HOME
+        value: /var/run/xkms
     volumeMounts:
-      - name: xipher-run   # a volume in memory that the chart shares with xkms
+      - name: xipher-run
         mountPath: /var/run/xkms
-      - name: vault-seed
-        mountPath: /vault/secrets
+
+# On EKS, this role may use the key, with kms:GenerateMac and nothing else.
+serviceAccount:
+  create: true
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/xkms
+```
+
+**Kubernetes Secret**
+
+```yaml
+# kubectl create secret generic xkms-seed --from-literal=seed="$(openssl rand -hex 96)"
+initContainers:
+  - name: seed
+    image: busybox:1.37
+    command: ["cp", "/seed/seed", "/var/run/xkms/seed"]
+    volumeMounts:
+      - name: xipher-run
+        mountPath: /var/run/xkms
+      - name: seed
+        mountPath: /seed
         readOnly: true
 
 extraVolumes:
-  - name: vault-seed
+  - name: seed
     secret:
       secretName: xkms-seed
 ```
+
+<!-- /tabs -->
+
+If you set `config.seed_fingerprint`, an update with a wrong seed can't do any harm: the new XKMS doesn't start, and Kubernetes keeps the old one running.
+
+> [!NOTE]
+> After a crash, XKMS needs its seed again. From version 1.36 on, Kubernetes then runs the init containers once more, because the chart asks for it. In an older version, delete the pod, and Kubernetes makes a new one. If only some of your nodes are older, set `reseedAfterCrash` to `false`. Otherwise Kubernetes doesn't start XKMS on them.
 
 #### Make it reachable
 

@@ -48,6 +48,24 @@ spec:
             - name: https
               containerPort: 8080
               protocol: TCP
+          # An update only replaces a running xkms when the new one has accepted its seed.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: https
+          {{- if and .Values.reseedAfterCrash (semverCompare ">=1.36-0" .Capabilities.KubeVersion.Version) }}
+          # After a crash, the seed file is gone, so the init containers have to run again as
+          # well. That is what these codes stand for: aborted, killed (also for a lack of
+          # memory), and illegal access to memory. All other errors come from a failed start,
+          # which leaves the seed file where it is. Kubernetes tries again more and more slowly
+          # then, and keeps the logs. With this action it does neither.
+          restartPolicy: Always
+          restartPolicyRules:
+            - action: RestartAllContainers
+              exitCodes:
+                operator: In
+                values: [134, 137, 139]
+          {{- end }}
           {{- $secretEnvs := list }}
           {{- range $id, $p := .Values.config.providers }}
           {{- if and $p.clientSecretRef $p.clientSecretRef.name }}
@@ -72,15 +90,15 @@ spec:
             - name: config
               mountPath: /etc/xkms
               readOnly: true
-            # Writable dir for the seed file. xkms reads then deletes the seed here,
-            # so it must be writable even though the root filesystem is read-only.
+            # The seed is dropped in here. xkms deletes the file when it is ready, so this
+            # must be writable even though the root filesystem is read-only.
             - name: xipher-run
               mountPath: {{ dir .Values.config.seed_file | quote }}
       volumes:
         - name: config
           configMap:
             name: {{ include "xkms.fullname" . }}
-        # In-memory scratch dir shared with init containers for seed injection.
+        # Only exists in memory. The init containers drop the seed in here.
         - name: xipher-run
           emptyDir:
             medium: Memory

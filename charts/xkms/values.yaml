@@ -13,11 +13,10 @@ config:
   # Example: https://xkms.example.com
   external_url: ""
 
-  # Path to the master seed file inside the container.
-  # The chart mounts an in-memory emptyDir (named "xipher-run") at the parent
-  # directory of this path; an init container must write the seed here before
-  # startup. xkms reads, validates, loads the seed into memory, then DELETES
-  # the file - so the directory must be writable (the root filesystem is read-only).
+  # Where xkms finds the seed when it starts. How it gets there is up to you, see
+  # initContainers below. xkms keeps it in memory and deletes the file. The chart
+  # mounts a volume that only exists in memory (named "xipher-run") at the parent
+  # directory of this path.
   seed_file: /var/run/xkms/seed
 
   # Refuse any other seed, because it would give everybody other keys. xkms logs
@@ -148,30 +147,43 @@ resources: {}
 #   cpu: 100m
 #   memory: 128Mi
 
-# Init containers run before xkms starts - required to inject the seed file.
-# Mount the chart-managed "xipher-run" volume (mounted by xkms at the parent of
-# config.seed_file) and write the seed to config.seed_file (default /var/run/xkms/seed).
-# Example: copy a seed from a mounted Kubernetes Secret into the shared volume.
+# REQUIRED. Something that drops in the seed.
+#
+# All keys are calculated from one seed. xkms expects it in config.seed_file when it
+# starts, and doesn't care where it comes from: a KMS, an HSM, a secret manager, a
+# Kubernetes Secret or your own script. Only three things matter:
+#   - It is the same seed at every start. Another one gives everybody other keys,
+#     and config.seed_fingerprint prevents that.
+#   - It is at least 64 random bytes long: as they are, as hex, or as Base64.
+#   - It goes into the volume "xipher-run".
+#
+# The example takes it from a Kubernetes Secret. Others, for instance with a KMS that
+# calculates the seed at every start: https://xipher.org/docs/#xkms-seed
 initContainers: []
-# - name: seed-injector
-#   image: busybox
-#   command: ["/bin/sh", "-c", "cp /seed/xkms.seed /var/run/xkms/seed"]
+# - name: seed
+#   image: busybox:1.37
+#   command: ["cp", "/seed/seed", "/var/run/xkms/seed"]
 #   volumeMounts:
-#     - name: xipher-run        # chart-managed in-memory volume shared with xkms
+#     - name: xipher-run        # from the chart, only exists in memory
 #       mountPath: /var/run/xkms
-#     - name: seed-secret       # your own volume holding the raw seed
+#     - name: seed              # your own, see extraVolumes
 #       mountPath: /seed
 #       readOnly: true
 
-# Extra volumes added to the pod (e.g. the raw seed Secret consumed by the init container).
+# Extra volumes for the pod, here the Secret that the example above copies.
 extraVolumes: []
-# - name: seed-secret
+# - name: seed
 #   secret:
-#     secretName: xkms-seed
-#     items:
-#       - key: seed
-#         path: xkms.seed
+#     secretName: xkms-seed     # with the seed in its key "seed"
 
+# If xkms crashes, Kubernetes restarts its container, but not the init containers. So
+# nothing drops the seed in again, and the pod has to be deleted by hand. From version
+# 1.36 on, Kubernetes can run the init containers again as well, and the chart asks for
+# that. Set this to false if some nodes are older than the control plane, because
+# Kubernetes doesn't start the pod on them.
+reseedAfterCrash: true
+
+# An init container that asks a cloud KMS for the seed usually needs its own account.
 serviceAccount:
   create: false  # set true to create a dedicated ServiceAccount
   name: ""       # defaults to the release fullname when create=true

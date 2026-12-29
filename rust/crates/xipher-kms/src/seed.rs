@@ -13,7 +13,15 @@ pub const MIN_SEED_ENTROPY_BITS: f64 = 4.5;
 ///
 /// Another seed would give everybody other keys. If a fingerprint is expected, no other seed is accepted.
 pub fn read_seed(path: &str, expected: &str) -> Result<Zeroizing<Vec<u8>>, String> {
-    let raw = read_file(path).map_err(|e| format!("reading seed file {path:?}: {e}"))?;
+    let raw = read_file(path).map_err(|e| {
+        let hint = match e.kind() {
+            io::ErrorKind::NotFound => {
+                ". Something has to drop the seed in before every start, because XKMS deletes the file afterwards"
+            }
+            _ => "",
+        };
+        format!("reading seed file {path:?}: {e}{hint}")
+    })?;
     let mut seeds = Vec::new();
     let mut fingerprints = Vec::new();
     let mut problem = String::new();
