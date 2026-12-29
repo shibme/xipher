@@ -1,0 +1,594 @@
+/* Figures in the documentation. Everything that they say is in the text as well, so nobody misses anything without them. */
+.figure {
+  container: figure / inline-size;
+}
+.figure figcaption {
+  color: var(--soft);
+  font-size: 0.92rem;
+  text-align: center;
+  text-wrap: balance;
+}
+.fact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: center;
+  padding: 9px 12px 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--field);
+  transition:
+    opacity 0.45s,
+    border-color 0.45s,
+    background 0.45s;
+}
+.prose .fact {
+  color: var(--text);
+}
+.fact .icon {
+  grid-row: span 2;
+  width: 19px;
+  height: 19px;
+  color: var(--blue);
+}
+.fact b {
+  overflow: hidden;
+  font: 580 0.78rem/1.45 var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fact small {
+  color: var(--faint);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.fact.open :is(b, .icon) {
+  color: var(--open);
+}
+.fact.cipher b {
+  color: var(--cipher);
+}
+.window-rows {
+  display: grid;
+  gap: 8px;
+  padding: 13px;
+}
+
+/* The data format: every row is a part of the message, with its bytes as a computer would show them. */
+@property --total {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1627;
+}
+.format {
+  --other: 1;
+  --password: 0;
+  --hybrid: 1;
+  --total: calc(26 + 19 * var(--password) + var(--other) * (33 + 1568 * var(--hybrid)));
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+  transition: --total 0.7s var(--ease);
+}
+.format:has(#format-self:checked) {
+  --other: 0;
+}
+.format:has(#format-password:checked) {
+  --password: 1;
+}
+.format:has(#format-quantum:not(:checked)) {
+  --hybrid: 0;
+}
+.format-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 20px;
+  margin-bottom: 18px;
+}
+.format-choice fieldset {
+  flex: 1 1 230px;
+}
+.format-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.format-choice legend {
+  margin-bottom: 7px;
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 580;
+}
+.segments.halves {
+  grid-template-columns: 1fr 1fr;
+}
+.segments.halves::before {
+  --from: 0 !important;
+  --share: 0.5 !important;
+}
+.segments.halves:has(input:nth-of-type(2):checked)::before {
+  --from: 0.5 !important;
+}
+.format .toggle {
+  flex: none;
+  gap: 10px;
+  min-height: 46px;
+  transition: opacity 0.3s;
+}
+/* Without a key exchange, there is nothing that could be post-quantum. */
+.format:has(#format-self:checked) .toggle:has(#format-quantum) {
+  opacity: 0.45;
+}
+.format-parts > li {
+  display: grid;
+  grid-template-rows: 1fr;
+  margin-top: 5px;
+  transition:
+    grid-template-rows 0.6s var(--ease),
+    margin 0.6s var(--ease),
+    opacity 0.4s,
+    visibility 0.6s;
+}
+.format-parts > li > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 18px;
+  min-height: 0;
+  overflow: hidden;
+}
+.format:has(#format-self:checked) [data-part='exchange'],
+.format:not(:has(#format-password:checked)) [data-part='password'] {
+  grid-template-rows: 0fr;
+  margin-top: 0;
+  opacity: 0;
+  visibility: hidden;
+  @media print {
+    display: none;
+  }
+}
+.format-parts code {
+  width: calc(23ch + 32px);
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: light-dark(rgb(14 38 84 / 0.045), rgb(178 208 255 / 0.055));
+  color: var(--faint);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  text-wrap: wrap;
+  transition:
+    border-color 0.25s,
+    color 0.25s;
+}
+.format-parts code b {
+  color: var(--text);
+  font-weight: 660;
+}
+.format-parts li:first-child code {
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
+}
+.format-parts li:last-child code {
+  border-bottom-left-radius: 18px;
+  border-bottom-right-radius: 18px;
+}
+.format-parts > li > div > div {
+  padding-block: 7px;
+  font-size: 0.93rem;
+  line-height: 1.5;
+}
+.format-parts p + p {
+  margin-top: 1px;
+  color: var(--soft);
+}
+.format-parts small {
+  margin-left: 4px;
+  color: var(--faint);
+  font-size: 0.84rem;
+}
+@media (hover: hover) {
+  .format-parts li:hover code {
+    border-color: color-mix(in srgb, var(--blue) 50%, transparent);
+    color: var(--text);
+  }
+}
+.format-type::before {
+  counter-reset: type calc(2 * (1 - var(--other)) + var(--password));
+  content: '0' counter(type);
+}
+.format-method::before {
+  counter-reset: method calc(2 * var(--hybrid));
+  content: '0' counter(method);
+}
+/* On its way to another number, this one has fractions, and only calc() rounds them in every browser. */
+.format-total::before {
+  counter-reset: total calc(1 * var(--total));
+  content: counter(total);
+}
+.format-parts [data-part='exchange'] code {
+  background: var(--wash);
+  color: var(--cipher);
+}
+.format-parts [data-part='exchange'] code b {
+  color: var(--blue);
+}
+.format-more {
+  display: grid;
+  grid-template-rows: 1fr;
+  -webkit-mask: linear-gradient(#000 20%, transparent);
+  mask: linear-gradient(#000 20%, transparent);
+  transition: grid-template-rows 0.6s var(--ease);
+}
+.format-more > span {
+  min-height: 0;
+  overflow: hidden;
+}
+.format:has(#format-quantum:not(:checked)) .format-more {
+  grid-template-rows: 0fr;
+}
+.format:has(#format-quantum:checked) .classic,
+.format:has(#format-quantum:not(:checked)) .hybrid {
+  display: none;
+}
+.format-parts [data-part='chunks'] code {
+  border-color: transparent;
+  background: linear-gradient(150deg, var(--button-a), var(--button-b)) border-box;
+  color: var(--button-text);
+}
+.format figcaption {
+  margin-top: 16px;
+}
+.format figcaption b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+@container figure (max-width: 519px) {
+  .format .toggle {
+    min-height: 40px;
+  }
+  .format-more > span {
+    max-height: 3lh;
+  }
+  .format-parts code {
+    width: calc(11ch + 28px);
+    padding-inline: 12px;
+  }
+  .format-parts > li > div {
+    gap: 13px;
+  }
+  .format-parts > li > div > div {
+    font-size: 0.9rem;
+  }
+}
+
+/* The exchange with a provider */
+.exchange-stage {
+  display: grid;
+  gap: 16px;
+}
+.exchange .window {
+  position: relative;
+  z-index: 1;
+}
+.exchange-ways {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-evenly;
+  gap: 18px;
+}
+.way {
+  text-align: center;
+}
+.way small {
+  display: block;
+  margin-top: 7px;
+  color: var(--soft);
+  font-size: 0.83rem;
+  font-weight: 540;
+  line-height: 1.35;
+}
+.way .tube > div {
+  transition: clip-path 0.95s cubic-bezier(0.45, 0, 0.3, 1);
+}
+.way.home .tube > div {
+  clip-path: inset(0 0 0 calc(100% - 100% * var(--fill, 1)));
+}
+.way.home .tube p {
+  animation-direction: reverse;
+}
+/* Only what travels right now moves, so that nothing disturbs those who read. */
+.exchange:not(.live) .tube p,
+.way:not(.now) .tube p {
+  animation-play-state: paused;
+}
+.way small {
+  transition: opacity 0.4s;
+}
+.exchange .way.next {
+  --fill: 0;
+}
+.exchange .way.next small {
+  opacity: 0;
+}
+.exchange .fact.next {
+  opacity: 0.28;
+}
+.exchange .fact.now {
+  border-color: color-mix(in srgb, currentColor 34%, transparent);
+  background: var(--wash);
+}
+.exchange .fact.now.open {
+  background: var(--open-wash);
+}
+.exchange-steps {
+  display: grid;
+  gap: 6px;
+  margin-top: 20px;
+}
+.exchange-steps > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 13px;
+  padding: 13px 15px 14px 13px;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  font-size: 0.95rem;
+  line-height: 1.52;
+  transition:
+    background 0.35s,
+    border-color 0.35s;
+}
+.live .exchange-steps > li {
+  cursor: pointer;
+}
+.exchange-steps .step-number {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid color-mix(in srgb, var(--blue) 42%, transparent);
+  border-radius: 11px;
+  background: var(--wash);
+  color: var(--blue);
+  font: 650 0.86rem/1 var(--mono);
+  transition:
+    color 0.3s,
+    background 0.3s;
+}
+.exchange-steps .now {
+  border-color: var(--line);
+  background: var(--surface);
+}
+.exchange-steps .now .step-number {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--button-a), var(--button-b)) border-box;
+  color: var(--button-text);
+}
+@media (hover: hover) {
+  .live .exchange-steps > li:hover {
+    border-color: var(--line);
+  }
+}
+@container figure (min-width: 620px) {
+  .exchange-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(130px, 0.72fr) minmax(0, 1fr);
+    gap: 0;
+  }
+  .way .tube {
+    margin-inline: -14px;
+  }
+  .way small {
+    padding-inline: 10px;
+  }
+  .exchange-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The seed: many places where it can come from, and one thing that happens to it */
+.seed {
+  --gap: 10px;
+  position: relative;
+  isolation: isolate;
+}
+.seed-sources,
+.seed-keys {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.seed-keys {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.seed-sources legend {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.seed-sources input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.seed-sources label,
+.seed-keys li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 14px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  line-height: 1.35;
+  text-align: center;
+  transition:
+    border-color 0.35s,
+    box-shadow 0.35s,
+    opacity 0.35s,
+    translate 0.35s var(--ease);
+}
+.seed-sources label {
+  cursor: pointer;
+}
+.seed-sources .icon,
+.seed-keys .icon {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 7px;
+  color: var(--faint);
+  transition: color 0.35s;
+}
+.seed-sources b {
+  font-size: 0.94rem;
+  font-weight: 620;
+}
+.seed-sources small {
+  color: var(--faint);
+  font-size: 0.82rem;
+}
+.seed-sources :checked + label {
+  border-color: color-mix(in srgb, var(--blue) 55%, transparent);
+  box-shadow:
+    0 0 0 4px var(--wash),
+    var(--lift);
+}
+.seed-sources :checked + label .icon {
+  color: var(--blue);
+}
+.seed-sources :focus-visible + label {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .seed-sources label:hover {
+    border-color: color-mix(in srgb, var(--blue) 40%, transparent);
+    translate: 0 -2px;
+  }
+}
+/* Half a gap more on both sides, so that every line meets the middle of its box */
+.wires {
+  display: block;
+  width: calc(100% + var(--gap));
+  height: 64px;
+  margin: 7px calc(var(--gap) / -2);
+  overflow: visible;
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+}
+.wires path {
+  transition: stroke 0.35s;
+}
+.seed:has(input:nth-of-type(1):checked) .in path:nth-child(1),
+.seed:has(input:nth-of-type(2):checked) .in path:nth-child(2),
+.seed:has(input:nth-of-type(3):checked) .in path:nth-child(3),
+.seed:has(input:nth-of-type(4):checked) .in path:nth-child(4),
+.wires.out path {
+  stroke: var(--blue);
+}
+.seed-server {
+  width: min(440px, 100%);
+  margin-inline: auto;
+}
+[data-seed-file] b {
+  text-decoration: line-through transparent;
+  transition:
+    color 0.4s,
+    text-decoration-color 0.4s;
+}
+/* The file is gone, except for the moment after the drop. */
+.seed:not(.filled) [data-seed-file] {
+  opacity: 0.62;
+}
+.seed:not(.filled, .empty) [data-seed-file] b {
+  color: var(--faint);
+  text-decoration-color: currentColor;
+}
+.seed:is(.empty, .filled) :is([data-seed-memory], .seed-keys li) {
+  opacity: 0.4;
+}
+.seed:is(.empty, .filled) .wires.out path {
+  stroke: var(--line-strong);
+}
+.fact.arrived {
+  animation: arrived 0.9s var(--ease);
+}
+@keyframes arrived {
+  25% {
+    border-color: var(--blue-a);
+    box-shadow: 0 0 0 5px var(--wash);
+    scale: 1.015;
+  }
+}
+.seed-drop {
+  position: absolute;
+  z-index: 2;
+  top: -8px;
+  left: -8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, var(--blue-a), var(--blue-b));
+  box-shadow: 0 0 22px 5px var(--glow);
+  opacity: 0;
+  pointer-events: none;
+}
+.seed-keys li {
+  padding: 12px 8px 11px;
+}
+.seed-keys .icon {
+  color: var(--blue);
+}
+.seed-keys :is(b, code) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seed-keys b {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.seed-keys code {
+  color: var(--cipher);
+  font-size: 0.76rem;
+}
+.seed figcaption {
+  margin-top: 16px;
+}
+@container figure (max-width: 519px) {
+  .seed-sources,
+  .seed-keys {
+    gap: 6px;
+  }
+  .wires {
+    width: calc(100% + 6px);
+    margin-inline: -3px;
+  }
+  .seed-sources label {
+    padding: 11px 4px 10px;
+    border-radius: 15px;
+  }
+  .seed-sources b {
+    font-size: 0.8rem;
+  }
+  .seed-sources small {
+    display: none;
+  }
+  .seed-keys li {
+    padding-inline: 3px;
+  }
+  .seed-keys b {
+    font-size: 0.74rem;
+    font-stretch: 84%;
+  }
+  .seed-keys code {
+    font-size: 0.66rem;
+  }
+}

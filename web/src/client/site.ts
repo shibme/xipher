@@ -41,6 +41,9 @@ followPointer();
 const docs = document.querySelector<HTMLElement>('.docs-body');
 if (docs) void import('./contents.ts').then(({ contents }) => contents(docs));
 
+const figures = all('[data-figure]');
+if (figures.length) void import('./figures.ts').then(({ bringToLife }) => bringToLife(figures));
+
 /* Rows with a marker. It moves along when the row gets another size, or when the font arrives. */
 const resized = new ResizeObserver((entries) => {
   for (const { target } of entries) slide(target as HTMLElement);

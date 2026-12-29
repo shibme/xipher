@@ -42,6 +42,19 @@ export function eachFrame(draw: () => void): () => void {
 export const watchView = (element: Element, changed: (visible: boolean) => void, rootMargin = '0px'): void =>
   new IntersectionObserver((entries) => changed(entries.at(-1)?.isIntersecting ?? false), { rootMargin }).observe(element);
 
+/** Tells once that an element has come into view. */
+export function onceSeen(element: Element, run: () => void, rootMargin = '0px 0px -14% 0px'): void {
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.at(-1)?.isIntersecting) return;
+      observer.disconnect();
+      run();
+    },
+    { rootMargin },
+  );
+  observer.observe(element);
+}
+
 /** Lets the marker of a row slide to what is chosen in it. The first time, it is simply there. */
 export function slide(row: HTMLElement, chosen = row.querySelector<HTMLElement>(':is([aria-current], [aria-selected=true])')): void {
   const appears = chosen && row.style.getPropertyValue('--on') !== '1';

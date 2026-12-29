@@ -1,5 +1,5 @@
 /* What moves in the story below the app. Without this script, everything is there and keeps still. */
-import { all, calm, eachFrame, one, replay, slide, watchView } from '../src/client/dom.ts';
+import { all, calm, eachFrame, onceSeen, one, replay, slide, watchView } from '../src/client/dom.ts';
 import { randomLetters, scramble, settle } from '../src/client/scramble.ts';
 import { select } from '../src/client/tabs.ts';
 import { morph, rowsOf } from './morph.ts';
@@ -8,19 +8,6 @@ const EASE = 'cubic-bezier(0.2, 0.75, 0.2, 1)';
 
 /** How far something is on its way from one value to another one: 0 before it, and 1 after it. */
 const between = (value: number, low: number, high: number): number => Math.min(1, Math.max(0, (value - low) / (high - low)));
-
-/** Tells once that an element has come into view. */
-function onceSeen(element: Element, run: () => void, rootMargin = '0px 0px -14% 0px'): void {
-  const observer = new IntersectionObserver(
-    (entries) => {
-      if (!entries.at(-1)?.isIntersecting) return;
-      observer.disconnect();
-      run();
-    },
-    { rootMargin },
-  );
-  observer.observe(element);
-}
 
 /** Things rise to their places as they come into view. Those that come at the same time follow each other. */
 function rise(items: HTMLElement[]): void {

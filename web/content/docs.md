@@ -500,6 +500,8 @@ A credential provider signs people in and gives them their Xipher key. That way 
 
 It works like signing in with OAuth, but at the end there is a key instead of a token. The browser creates a pair of keys for this one exchange, so only this browser can open the answer, even if somebody else sees the address.
 
+<!-- widget: exchange -->
+
 1. **Start.** The app opens with `https://xipher.org/?provider=<your-provider-url>` and asks for confirmation. It creates the one-time keys and a random `state`, keeps the secret half in this tab, and goes to your provider with three parameters.
 2. **Sign in and seal.** Your provider signs the person in, checks that the callback is allowed, and encrypts their secret key with the one-time public key.
 3. **Return.** Your provider sends the browser back to the callback. The sealed key and the `state` are in the fragment of the address.
@@ -770,6 +772,8 @@ xipher_urls:
 ### Drop in the seed
 
 All keys come from one master seed. Something has to put it into the file `seed_file` before XKMS starts, and what that is doesn't matter to XKMS: a KMS, an HSM, a secret manager or a script of your own. XKMS reads the file, keeps the seed in memory, and **deletes the file** as soon as it is ready.
+
+<!-- widget: seed -->
 
 Only three things matter:
 
@@ -1462,6 +1466,8 @@ A secret key that comes from a password can't be exported. You only get its publ
 
 A ciphertext starts with everything that is needed to decrypt it, except for the key. What that is depends on what it was encrypted with:
 
+<!-- widget: format -->
+
 ```text
 [type] [password details?] [key exchange?] [nonce] [compressed?] [chunks…]
 
@@ -1478,7 +1484,7 @@ compressed         1 byte: 0 = no, 1 = yes
 chunk              64 KB of ciphertext + 16-byte tag (the last one is shorter)
 ```
 
-Without the chunks, that is 1,627 bytes for a public key, or 59 without post-quantum encryption. For a secret key, it is 26. A password adds 19.
+Without the chunks, that is 1627 bytes for a public key, or 59 without post-quantum encryption. For a secret key, it is 26. A password adds 19.
 
 Text is `XCT_` and the Base32 of all of it, which makes it about 1.6 times as long. Keys are made in the same way:
 
