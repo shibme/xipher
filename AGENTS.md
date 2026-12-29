@@ -14,7 +14,8 @@ https://xipher.org/AGENTS.md instead — this file is about changing the code.
   - `rust/crates/xipher-runtime/` — key-reference resolution and shared encrypt/decrypt helpers.
   - `rust/crates/xipher-cli/` — the `xipher` binary and CLI commands.
   - `rust/crates/xipher-kms/` — XKMS server (`src/server.rs` route table, `src/config.rs` schema,
-    `src/credential.rs` derivation, `assets/openapi.json`; docs UI embedded from `assets/rapidoc/`).
+    `src/credential.rs` derivation, `src/seed.rs` master seed, `assets/openapi.json`; docs UI embedded from
+    `assets/rapidoc/`).
   - `rust/crates/xipher-wasm/` — WASM entry points and `loader.js`.
   - `rust/crates/xipher-capi/` — C shared-library entry points and `xipher.h`.
 - `testdata/compat/vectors.json` — Go-generated compatibility vectors consumed by Go and Rust tests.
@@ -72,6 +73,9 @@ sh rust/scripts/gen-capi-header.sh                     # regenerate C header (ne
    `?xk=`, `?xt=`, `?xn=`, `?xe=`, `?provider=`, `#xck=`). Released CLIs and people's messages contain them.
 9. **The web app never creates a key on its own.** `getXipherSecret()` and `getPublicKey()` do that when there is none, so
    check `hasXipherSession()` or call `ensureKey()` first.
+10. **A seed file never changes its meaning.** If XKMS reads one in another way than before, everybody gets other keys.
+    `rust/crates/xipher-kms/src/seed.rs` refuses files that older versions have read differently, and `fingerprint()` has
+    to stay the same because people put its result into their configuration.
 
 ## Site files that agents consume
 

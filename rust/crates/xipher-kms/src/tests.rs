@@ -9,6 +9,7 @@ use http_body_util::BodyExt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
+use zeroize::Zeroizing;
 
 fn test_cfg() -> Config {
     Config {
@@ -71,7 +72,7 @@ async fn derive_seed_deterministic() {
 }
 
 /// Writes a seed file and reads it.
-fn seed_from(content: impl AsRef<[u8]>, fingerprint: &str) -> Result<Vec<u8>, String> {
+fn seed_from(content: impl AsRef<[u8]>, fingerprint: &str) -> Result<Zeroizing<Vec<u8>>, String> {
     static NUMBER: AtomicUsize = AtomicUsize::new(0);
     let number = NUMBER.fetch_add(1, Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!("xkms-seed-{}-{number}", std::process::id()));
@@ -94,11 +95,11 @@ fn seeds_come_as_bytes_or_as_text() {
         STANDARD.encode(&seed),
         STANDARD_NO_PAD.encode(&seed),
     ] {
-        assert_eq!(seed_from(&text, "").unwrap(), seed, "{text}");
-        assert_eq!(seed_from(format!("\n {text}\r\n"), "").unwrap(), seed);
+        assert_eq!(*seed_from(&text, "").unwrap(), seed, "{text}");
+        assert_eq!(*seed_from(format!("\n {text}\r\n"), "").unwrap(), seed);
     }
     let raw: Vec<u8> = (0u8..128).map(|i| i.wrapping_mul(73)).collect();
-    assert_eq!(seed_from(&raw, "").unwrap(), raw);
+    assert_eq!(*seed_from(&raw, "").unwrap(), raw);
     assert!(seed_from("tooshort", "").unwrap_err().contains("too short"));
     assert!(seed_from([b'A'; 80], "").unwrap_err().contains("entropy"));
 }
@@ -109,9 +110,9 @@ fn only_the_expected_seed_is_accepted() {
     let id = fingerprint(&seed).unwrap();
     // People put this into their configuration, so it must never change.
     assert_eq!(id, "b2a0-494e-0418-2545-aa32-7e6a-6ce9-b179");
-    assert_eq!(seed_from(&seed, &id).unwrap(), seed);
+    assert_eq!(*seed_from(&seed, &id).unwrap(), seed);
     assert_eq!(
-        seed_from(&seed, &id.replace('-', "").to_uppercase()).unwrap(),
+        *seed_from(&seed, &id.replace('-', "").to_uppercase()).unwrap(),
         seed
     );
     let other: Vec<u8> = (1u8..65).collect();
@@ -136,12 +137,26 @@ fn a_file_that_can_mean_two_seeds_needs_a_decision() {
     for meaning in [seed.as_slice(), text.as_bytes()] {
         let id = fingerprint(meaning).unwrap();
         assert!(error.contains(&id), "{error}");
-        assert_eq!(seed_from(&text, &id).unwrap(), meaning);
+        assert_eq!(*seed_from(&text, &id).unwrap(), meaning);
     }
     // Without a doubt, there is no question. Text from hexadecimal digits is too predictable to be a seed.
     let digits = hex::encode(&seed);
     let text = format!("{}\n{}\n", &digits[..60], &digits[60..]);
     assert_eq!(seed_from(text, "").unwrap().len(), 144);
+}
+
+#[test]
+fn the_seed_stays_in_memory() {
+    memory::protect_process().unwrap();
+    let seed = Zeroizing::new(vec![0u8; 64]);
+    memory::keep_out_of_swap(&seed).unwrap();
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: this only reads a flag of the process.
+        assert_eq!(unsafe { libc::prctl(libc::PR_GET_DUMPABLE) }, 0);
+        assert!(memory::is_on_disk(env!("CARGO_MANIFEST_DIR")));
+        assert!(!memory::is_on_disk("/dev/shm"));
+    }
 }
 
 #[tokio::test]
@@ -522,7 +537,7 @@ fn kms_hkdf_matches_go_vector() {
         v["kms"]["id"].as_str().unwrap(),
     )
     .unwrap();
-    assert_eq!(derived, b64(v["kms"]["derivedSeed"].as_str().unwrap()));
+    assert_eq!(*derived, b64(v["kms"]["derivedSeed"].as_str().unwrap()));
 }
 
 #[test]

@@ -18,10 +18,13 @@ tokio.workspace = true
 axum.workspace = true
 reqwest.workspace = true
 jsonwebtoken.workspace = true
-sha2.workspace = true
+sha2 = { workspace = true, features = ["zeroize"] }
 hkdf.workspace = true
 zeroize.workspace = true
 getrandom.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

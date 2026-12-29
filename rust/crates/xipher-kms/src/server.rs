@@ -4,6 +4,7 @@ use crate::credential::{
     Credential, ENTITY_GROUP, ENTITY_SERVICE, ENTITY_USER, build_credential, derive_seed,
     secret_key_from_seed,
 };
+use crate::memory;
 use crate::oidc::{Authenticator, string_claim, string_slice_claim, verify_any};
 use crate::routes::{
     API_CATALOG, CALLBACK, CANCEL, CONSENT, CREDENTIAL_GROUP, CREDENTIAL_SERVICE, CREDENTIAL_USER,
@@ -27,6 +28,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use xipher::PublicKey;
+use zeroize::Zeroizing;
 
 pub const PROVIDER_STATE_TTL: Duration = Duration::from_secs(15 * 60);
 pub const QUERY_STATE: &str = "state";
@@ -46,15 +48,9 @@ pub struct ProviderState {
 pub struct Server {
     pub cfg: Config,
     pub auths: Vec<Authenticator>,
-    seed: Vec<u8>,
+    seed: Zeroizing<Vec<u8>>,
     pub(crate) openapi: Vec<u8>,
     states: Mutex<HashMap<String, ProviderState>>,
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        self.seed.fill(0);
-    }
 }
 
 impl Server {
@@ -85,7 +81,7 @@ impl Server {
         Self {
             cfg,
             auths,
-            seed,
+            seed: Zeroizing::new(seed),
             openapi,
             states: Mutex::new(HashMap::new()),
         }
@@ -224,11 +220,23 @@ impl Server {
 
 /// Runs XKMS until somebody stops it.
 pub async fn run(cfg: Config) -> Result<(), String> {
+    if let Err(e) = memory::protect_process() {
+        eprintln!("Warning: after a crash, the seed could end up in a dump: {e}");
+    }
     let server = Arc::new(Server::new(cfg).await?);
+    if let Err(e) = memory::keep_out_of_swap(&server.seed) {
+        eprintln!("Warning: the seed could be swapped to a disk: {e}");
+    }
     let addr = format!("{}:{}", server.cfg.server.host, server.cfg.server.port);
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .map_err(|e| format!("listen {addr}: {e}"))?;
+    if memory::is_on_disk(&server.cfg.seed_file) {
+        eprintln!(
+            "Warning: {} is on a disk, where deleted files can often be restored. Better put it into memory (tmpfs).",
+            server.cfg.seed_file
+        );
+    }
     // From here on, nothing can go wrong that another start could solve.
     server.cfg.delete_secret_files()?;
     let fingerprint = fingerprint(&server.seed)?;

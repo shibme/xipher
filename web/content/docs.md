@@ -724,7 +724,9 @@ The master seed needs at least **64 random bytes**. XKMS reads it as raw bytes, 
 openssl rand -hex 96 > /run/secrets/xkms.seed
 ```
 
-When XKMS starts, it reads the file, checks that the seed is long and random enough, and keeps it in memory. As soon as it is ready, it **deletes the file**. If the start fails, for example because an identity provider doesn't answer, the file stays there for the next one. When XKMS stops, it wipes the seed from memory.
+When XKMS starts, it reads the file, checks that the seed is long and random enough, and keeps it in memory. As soon as it is ready, it **deletes the file**. If the start fails, for example because an identity provider doesn't answer, the file stays there for the next one.
+
+XKMS keeps one copy of the seed in memory and wipes all others. On Linux and macOS, it keeps this copy out of swap and crash dumps, and writes a warning to its log if the system doesn't allow that. When it stops, it wipes this copy as well. On Linux, XKMS also warns you if the file was on a disk, where somebody could restore it.
 
 With another seed, everybody would get other keys. So when XKMS starts, it shows a fingerprint of the seed, which gives nothing away about the seed itself. Put it into the configuration as `seed_fingerprint`, and XKMS refuses any other seed from then on.
 
