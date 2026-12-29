@@ -51,8 +51,10 @@ xipher keygen --auto --json
 ```
 
 `-k` accepts a public key, a secret key, a password, or a URL/domain. Always add `--fetch` for a domain:
-without it, Xipher asks whether it is an address or a password, and fails if nobody can answer. Use
-`XIPHER_SECRET` for non-interactive decryption.
+without it, Xipher asks whether it is an address or a password, and fails if nobody can answer.
+
+Without a person, set `XIPHER_SECRET` to the secret key or the password. All `decrypt` commands and
+`encrypt stream` use it. `encrypt text` and `encrypt file` need `-k`, and `keygen` needs `--auto`.
 
 ## Rules
 
@@ -64,9 +66,10 @@ without it, Xipher asks whether it is an address or a password, and fails if nob
 
 ## Scope
 
-Use Xipher for sharing secrets or files without a trusted server, for memorable password-derived key
-references, and for scripted encryption in CI. It is not a password manager, a TLS replacement, or a
-disk-encryption tool. It does not verify key ownership beyond TLS.
+Use Xipher for sharing secrets or files without a trusted server, for receiving them with nothing but a
+password to remember, for encrypting to somebody's domain, and for scripts and CI. It is not a password
+manager, a TLS replacement, or a disk-encryption tool. It has no forward secrecy, and it does not verify
+key ownership beyond TLS.
 
 Full details: https://xipher.org/docs.md
 For embedding, use `go get xipher.org/xipher` (Go) or `cargo add xipher` (Rust).

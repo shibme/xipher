@@ -13,11 +13,12 @@ The full documentation is one Markdown file: **https://xipher.org/docs.md**. Thi
 ## CLI
 
 - [Installation](https://xipher.org/docs.md#cli-install)
+- [Downloads and checksums](https://xipher.org/docs.md#cli-download)
 - [Generating keys](https://xipher.org/docs.md#cli-keygen)
 - [Encrypting](https://xipher.org/docs.md#cli-encrypt)
 - [Decrypting](https://xipher.org/docs.md#cli-decrypt)
 - [Web auth](https://xipher.org/docs.md#cli-webauth)
-- [Environment & JSON output](https://xipher.org/docs.md#cli-env)
+- [Scripts & JSON output](https://xipher.org/docs.md#cli-env)
 
 ## Key references and providers
 
@@ -65,6 +66,7 @@ The full documentation is one Markdown file: **https://xipher.org/docs.md**. Thi
 ## More
 
 - [Security](https://xipher.org/docs.md#security)
+- [Limits](https://xipher.org/docs.md#limits)
 - [FAQ](https://xipher.org/docs.md#faq)
 - [Architecture](https://xipher.org/docs.md#arch-overview)
 - [Primitives](https://xipher.org/docs.md#arch-primitives)

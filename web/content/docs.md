@@ -163,7 +163,7 @@ Below your link is a switch for post-quantum encryption, and it is on by default
 
 That matters today already, because messages can be recorded now and decrypted as soon as there are computers that can do it.
 
-You can turn it off and on at any time. Your secret key or password stays the same, only the link changes. The price is size: a post-quantum public key has about 1.6 KB instead of 33 bytes, and every ciphertext grows by about the same amount.
+You can turn it off and on at any time. Your secret key or password stays the same, only the link changes. The price is size: a post-quantum public key has about 1.6 KB instead of a few dozen bytes, and so everything that is encrypted for you gets about 1.6 KB longer.
 
 <a id="web-files"></a>
 
@@ -213,6 +213,23 @@ irm https://xipher.org/install/install.ps1 | iex
 $v="0.0.0"; irm https://xipher.org/install/install.ps1 | iex
 ```
 
+**Linux packages**
+
+```bash
+# Debian, Ubuntu and others with APT
+curl -fsSLO https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_0.0.0_linux_amd64.deb
+sudo apt install ./xipher_0.0.0_linux_amd64.deb
+
+# Fedora, RHEL and others with DNF
+sudo dnf install https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_0.0.0_linux_amd64.rpm
+
+# Alpine, as root
+wget https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_0.0.0_linux_amd64.apk
+apk add --allow-untrusted ./xipher_0.0.0_linux_amd64.apk
+```
+
+For ARM processors, write `arm64` or `armv7` instead of `amd64`. The packages have no signature, but you can [check them](#cli-download).
+
 **Docker**
 
 ```bash
@@ -221,7 +238,27 @@ docker run --rm -v $PWD:/data -it shibme/xipher help
 
 <!-- /tabs -->
 
-You can also download the program from the [releases](https://github.com/shibme/xipher/releases), as an archive or as a package for Debian, Fedora or Alpine.
+The install scripts compare what they download with the checksums of the release. Then they put the program into `.xipher/bin` in your home folder. On Windows, they also add this folder to your `Path`.
+
+<a id="cli-download"></a>
+
+#### Download it yourself
+
+Each archive contains the program, and completions for Bash, Zsh and Fish:
+
+| System | Intel and AMD | ARM |
+| --- | --- | --- |
+| macOS | [`xipher_darwin_amd64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_darwin_amd64.zip) | [`xipher_darwin_arm64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_darwin_arm64.zip) |
+| Linux | [`xipher_linux_amd64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_linux_amd64.zip) | [`xipher_linux_arm64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_linux_arm64.zip), or [`xipher_linux_arm.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_linux_arm.zip) for 32 bits |
+| Windows | [`xipher_windows_amd64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_windows_amd64.zip) | [`xipher_windows_arm64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_windows_arm64.zip) |
+
+The file [`xipher_checksums.txt`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_checksums.txt) has the SHA-256 checksum of everything in the release. This command says `OK` if yours is right. On macOS, write `shasum -a 256` instead of `sha256sum`:
+
+```bash
+grep xipher_linux_amd64.zip xipher_checksums.txt | sha256sum -c
+```
+
+All the other versions are on the page with the [releases](https://github.com/shibme/xipher/releases).
 
 <a id="cli-keygen"></a>
 
@@ -246,8 +283,10 @@ xipher keygen --public-key-file mykey.xpk
 | `--auto` | `-a` | Creates a random secret key |
 | `--quantum-safe` | `-q` | Uses X25519 together with ML-KEM-1024 (the default) |
 | `--ecc` | `-e` | Uses only X25519 |
-| `--public-key-file` | `-p` | Writes the public key to this file |
+| `--public-key-file` | `-p` | Writes the public key to this file. Its name gets `.xpk` at its end. |
 | `--ignore-password-policy` | | Accepts weak passwords |
+
+A new password needs at least 10 characters. Among them have to be a capital letter, a small letter, a number and one of `!@#$%^&*()_+=`. Everything else, even a space, is only allowed with `--ignore-password-policy`.
 
 <a id="cli-encrypt"></a>
 
@@ -345,7 +384,14 @@ xipher decrypt text --web-auth --xipher-url "https://xipher.example.com" -c "XCT
 
 ### Scripts and JSON
 
-Scripts and pipelines can't answer questions. Give them the secret key or the password in the variable `XIPHER_SECRET`. For `encrypt stream`, a public key in `--key` is enough.
+Scripts and pipelines can't answer questions, so they have to know the key from the start. Where it comes from depends on the command:
+
+| Command | Where the key comes from |
+| --- | --- |
+| `decrypt text`, `decrypt file` and `decrypt stream` | The variable `XIPHER_SECRET`, with a secret key or a password |
+| `encrypt stream` | `--key`, or `XIPHER_SECRET` if there is none |
+| `encrypt text` and `encrypt file` | Only `--key` |
+| `keygen` | `--auto`. For the public key of a password, somebody has to type it. |
 
 ```bash
 export XIPHER_SECRET="XSK_..."   # or a password
@@ -356,12 +402,15 @@ cat data.bin.xipher | xipher decrypt stream > data.bin
 xipher keygen --auto --json
 
 # Completion for your shell: bash, zsh, fish, powershell or elvish
-xipher completion zsh
+source <(xipher completion zsh)
 
 xipher version
 ```
 
-`--json`, or `-j`, works with every command.
+`--json`, or `-j`, works with every command. If something goes wrong, the exit code is `1`.
+
+> [!WARNING]
+> **Don't put secrets into the options of a command.** While it runs, others on the same computer can see them, and your shell remembers them. A public key in `--key` is fine. With a secret key or a password, use `encrypt stream` and `XIPHER_SECRET`. Confidential text can come from the standard input, with `-t -`.
 
 <a id="keyref-overview"></a>
 
@@ -414,7 +463,7 @@ XPK_...
 | `publicKey` | Yes | A public key that starts with `XPK_` |
 | `name` | No | A name for the sender to see, with at most 64 characters |
 
-The answer has to come over HTTPS, with the status `200 OK` and less than 8 KiB. For a whole domain, this is the well-known path:
+The answer has to come over HTTPS within 10 seconds, with the status `200 OK` and at most 8 KiB. Up to 5 redirects are fine. For a whole domain, this is the well-known path:
 
 ```text
 https://your-domain/.well-known/xipher
@@ -443,7 +492,7 @@ The command line and the libraries don't need the header.
 A credential provider signs people in and gives them their Xipher key. That way an organization can hand every member a key that is the same on all of their devices. [Xipher KMS](#xkms-overview) is a provider that you can run yourself, and this part describes how to build one of your own.
 
 > [!WARNING]
-> **A provider knows the keys that it hands out.** It can read everything that is encrypted for its members. That is a decision to make on purpose, so it never happens by itself: the flow only starts when somebody chooses a provider or opens the app with `?provider=`. The app then asks twice, before it leaves for the provider and before the new key replaces another one. It doesn't ask for a provider on its own origin.
+> **A provider knows the keys that it hands out.** It can read everything that is encrypted for its members. That is a decision to make on purpose, so it never happens by itself: the flow only starts when somebody chooses a provider or opens the app with `?provider=`. The app asks before it leaves for a provider, unless somebody has told it to remember this one or it is on the same origin as the app. It asks again before the new key replaces one from somewhere else.
 
 <a id="provider-flow"></a>
 
@@ -529,7 +578,7 @@ Sealing is ordinary encryption with a public key, and the result is ordinary `XC
 | `key` | This or `seed` | The secret key (`XSK_…`) of the person |
 | `seed` | This or `key` | The 64 bytes that the key is made from, as Base64. If both are there, `key` counts. |
 | `name` | No | A name to show, with at most 64 characters |
-| `id` | No | Whom the key belongs to, such as a mail address or the name of a service. People see it in the app, but can't change it. |
+| `id` | No | Whom the key belongs to, such as a mail address or the name of a service, also with at most 64 characters. People see it in the app, but can't change it. |
 | `type` | No | What the `id` names: `user`, `group` or `service`. With anything else, the app just calls it "ID". |
 | `timeout` | No | How many seconds the browser keeps the key without being used, up to 7 days. Without it, or with `0`, the key only lives in the open tab. People can shorten this, but not extend it. |
 
@@ -537,7 +586,7 @@ A `seed` is useful if your provider stores or calculates seeds instead of keys. 
 
 ```json
 {
-  "seed": "3q2+7wAAAAB...<88 base64 chars total>...AAAA=",
+  "seed": "<88 characters of Base64>",
   "name": "Alice Example"
 }
 ```
@@ -842,6 +891,8 @@ If the start fails, for example because an identity provider doesn't answer, the
 - **People, in the browser.** `/login` starts the sign-in. If there is more than one identity provider, a page asks which one. After that, a page shows who they are signed in as, and they choose the key they want.
 - **Services, with a token.** A service sends its OpenID Connect token in a header (`Authorization: Bearer …`). XKMS checks it against each identity provider and takes the first one that fits. No browser is involved.
 
+A token has to be signed, still valid, and made for the `client_id` in the configuration. XKMS can check signatures with RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384 and EdDSA. RSA keys need at least 2048 bits.
+
 Both use the same endpoints. If the request has a `state`, XKMS seals the key and sends the browser back. Otherwise it answers with JSON.
 
 Each identity provider only gives out the kinds of keys that have a claim in its configuration. Without `claims.group`, for example, nobody gets the key of a group from it, whatever their token says.
@@ -875,20 +926,19 @@ curl -X POST https://xkms.example.com/api/v1/credential/service \
   -H "Authorization: Bearer $OIDC_ID_TOKEN"
 ```
 
-A service gets this answer:
+This is the answer:
 
 ```json
 {
-  "seed": "<base64 of the 64-byte seed>",
+  "seed": "<88 characters of Base64>",
   "key": "XSK_...",
-  "name": "Alice Example",
-  "id": "alice@example.com",
-  "type": "user",
+  "id": "payment-service",
+  "type": "service",
   "timeout": 604800
 }
 ```
 
-`seed` and `key` are only there if the configuration says so. The seed is the result of HKDF-SHA256 with the master seed and the text `xkms:<provider>:<type>:<id>`.
+`seed` and `key` are only there if the configuration says so, and a `name` is only there if the token contains one. The seed is the result of HKDF-SHA-256 with the master seed and the text `xkms:<provider>:<type>:<id>`.
 
 <a id="xkms-pubkeys"></a>
 
@@ -1270,6 +1320,19 @@ int main(void) {
 
 If something goes wrong, the result stays empty and `error` says why. Check it after every call.
 
+Put the library next to your program, so that it is found there:
+
+```bash
+# Linux
+cc main.c -L. -l:xipher.so -Wl,-rpath,'$ORIGIN' -o main
+
+# macOS
+cc main.c xipher.dylib -Wl,-rpath,@loader_path -o main
+
+# Windows
+cl main.c xipher.lib
+```
+
 <a id="action"></a>
 
 ## GitHub Action
@@ -1336,6 +1399,7 @@ The [architecture](#arch-overview) has the details.
 
 - **It can't make a weak password strong.** Somebody who has your public key can try passwords. Take a long one, or a random key.
 - **It can't bring back a lost key.** Nobody has a copy.
+- **It can't protect old messages from somebody who has your key.** They can read everything that was ever encrypted for it, also what they recorded long ago.
 - **It doesn't tell you who wrote a message.** Everybody who has your public key can write to you, under any name.
 - **It doesn't tell you whose link you have.** Somebody who can change your messages on their way could also replace the link in them. If that matters, compare the public key with its owner in another way, or take it from a [domain](#keyref-overview) that you know.
 - **It doesn't hide that you exchange something**, when you do it, or how much it is.
@@ -1361,7 +1425,7 @@ Xipher combines two steps, like most modern encryption. A key exchange agrees on
 | Step | How it works |
 | --- | --- |
 | Make the secret key | Argon2id for passwords, or 64 random bytes |
-| Agree on a key | X25519 together with ML-KEM-1024, or X25519 alone |
+| Agree on a key (only for others) | X25519 together with ML-KEM-1024, or X25519 alone |
 | Encrypt the data | XChaCha20-Poly1305 in chunks of 64 KB, with optional zlib compression |
 | Turn it into text | Base32 after `XCT_`, if you need text |
 
@@ -1374,33 +1438,56 @@ Xipher combines two steps, like most modern encryption. A key exchange agrees on
 | Encryption | XChaCha20-Poly1305 | 256-bit key, 192-bit nonce, 128-bit tag |
 | Classical key exchange | X25519 (Curve25519) | 32-byte keys, a new pair for every message |
 | Post-quantum key exchange | ML-KEM-1024 (Kyber) | NIST level 5, 1568-byte key and ciphertext |
+| Two results into one key | HKDF-SHA-256 | Only for X25519 together with ML-KEM-1024 |
 | Passwords | Argon2id | 16 iterations, 64 MB of memory, 1 thread |
 | Compression | zlib (DEFLATE) | Best compression, before the encryption |
 
 | Kind of key | Classical security | Quantum security | Public key |
 | --- | --- | --- | --- |
-| X25519 | about 128 bits | none | 33 bytes (1 + 32) |
-| X25519 with ML-KEM-1024 (default) | about 256 bits | about 230 bits | 1601 bytes (1 + 32 + 1568) |
+| X25519 | about 128 bits | none | 35 bytes |
+| X25519 with ML-KEM-1024 (default) | about 256 bits | about 230 bits | 1603 bytes |
 
-Everything starts with the 64 bytes of the secret key. The key for X25519 is their SHA-256 hash, and ML-KEM uses them as its seed. A secret key that comes from a password can't be exported. You only get its public key.
+The public key of a password is 19 bytes longer, because it also says how to get from the password to the key.
+
+Everything starts with the 64 bytes of the secret key:
+
+- **For others.** Their SHA-256 hash is the secret key for X25519, and ML-KEM uses all 64 bytes as its seed. If both work together, HKDF-SHA-256 makes one key out of the two results. The public X25519 keys and the ML-KEM ciphertext go into it as well, so nobody can exchange a part of it.
+- **For yourself.** The same hash encrypts the data right away. There is nobody to agree with, so there is no key exchange.
+
+A secret key that comes from a password can't be exported. You only get its public key.
 
 <a id="arch-format"></a>
 
 ### Data format
 
-A ciphertext starts with one byte for its type. If a password is involved, 19 bytes follow that say how Argon2id was used (iterations, memory, threads and a 16-byte salt). Then come the values of the key exchange, a nonce with 24 bytes, a mark for compression, and the encrypted chunks.
+A ciphertext starts with everything that is needed to decrypt it, except for the key. What that is depends on what it was encrypted with:
 
 ```text
-[type] [password details?] [key exchange] [nonce] [compressed?] [chunks…]
+[type] [password details?] [key exchange?] [nonce] [compressed?] [chunks…]
 
-key exchange   X25519        : 1-byte algorithm + 32-byte one-time public key
-               ML-KEM        : 1-byte algorithm + 1568-byte encapsulation
-               both (default): 1-byte algorithm + 32 bytes for X25519 + 1568 bytes for ML-KEM
-chunk          64 KB of ciphertext + 16-byte tag (the last one is shorter)
-as text        "XCT_" + Base32 of all of it, about 1.6 times as long
+type               1 byte: 0 = public key, 1 = public key of a password,
+                           2 = secret key, 3 = password
+password details   only if a password is involved (types 1 and 3), 19 bytes:
+                   iterations, memory in MB, threads, 16-byte salt
+key exchange       only for public keys (types 0 and 1)
+                   X25519        : 0 + 32-byte one-time public key
+                   ML-KEM        : 1 + 1568-byte encapsulation
+                   both (default): 2 + 32 bytes for X25519 + 1568 bytes for ML-KEM
+nonce              24 bytes
+compressed         1 byte: 0 = no, 1 = yes
+chunk              64 KB of ciphertext + 16-byte tag (the last one is shorter)
 ```
 
-A message below 64 KB fits into one chunk, and that uses the nonce exactly as it is stored. This part of the format never changes, so every release can read such messages.
+Without the chunks, that is 1,627 bytes for a public key, or 59 without post-quantum encryption. For a secret key, it is 26. A password adds 19.
+
+Text is `XCT_` and the Base32 of all of it, which makes it about 1.6 times as long. Keys are made in the same way:
+
+```text
+XSK_   [version] [type] [64 bytes]
+XPK_   [version] [type] [password details?] [algorithm] [public key]
+```
+
+A message below 64 KB fits into one chunk, and that uses the nonce exactly as it is stored. This part of the format never changes, so old and new versions understand each other. They only have to know the key exchange in the message: X25519 together with ML-KEM-1024 is there since version 1.23. The post-quantum mode from before version 1.19 used a draft of ML-KEM, and no later version can read that.
 
 Longer messages have a nonce of its own for every chunk. Its first 16 bytes are the same for the whole message, and the rest counts the chunks and marks the last one. So Xipher notices when chunks are missing or in the wrong order, and a shortened message can't pass as a complete one.
 
