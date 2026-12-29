@@ -182,16 +182,24 @@ pub fn public_looks_like_domain(raw: &str) -> bool {
     looks_like_domain(raw)
 }
 
+/// The host of an address without a scheme, such as `localhost:8771/path` or `[::1]:8771`.
 fn schemeless_host(raw: &str) -> &str {
-    let mut s = raw;
-    if let Some(i) = s.find('/') {
-        s = &s[..i];
+    let authority = raw.split('/').next().unwrap_or(raw);
+    if authority.starts_with('[') {
+        return authority.split_inclusive(']').next().unwrap_or(authority);
     }
-    s
+    match authority.split_once(':') {
+        Some((host, port)) if port.bytes().all(|b| b.is_ascii_digit()) => host,
+        _ => authority,
+    }
 }
 
 fn is_loopback_host(host: &str) -> bool {
-    let host = host.to_lowercase();
+    let host = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host)
+        .to_lowercase();
     if host == "localhost" {
         return true;
     }
@@ -365,6 +373,47 @@ pub fn clear_key_cache() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses_without_a_scheme() {
+        for (raw, address) in [
+            ("alice.com", "https://alice.com"),
+            ("alice.com:8443/keys", "https://alice.com:8443/keys"),
+            ("  alice.com  ", "https://alice.com"),
+            ("https://alice.com", "https://alice.com"),
+            ("http://alice.com", "http://alice.com"), // refused later
+            ("localhost", "http://localhost"),
+            ("LOCALHOST:8080", "http://LOCALHOST:8080"),
+            ("127.0.0.1/key", "http://127.0.0.1/key"),
+            ("127.0.0.1:8080/key", "http://127.0.0.1:8080/key"),
+            ("[::1]:8080", "http://[::1]:8080"),
+            ("10.0.0.1:8080", "https://10.0.0.1:8080"),
+        ] {
+            assert_eq!(normalise_key_url(raw), address);
+        }
+    }
+
+    #[test]
+    fn only_the_own_computer_does_without_https() {
+        for address in [
+            "http://localhost/key",
+            "http://localhost:8080/key",
+            "http://127.0.0.5:9000",
+            "http://[::1]:8080",
+            "https://localhost/key",
+            "https://alice.com",
+        ] {
+            assert!(key_url_candidates(address).is_ok(), "{address}");
+        }
+        for address in [
+            "http://alice.com/key",
+            "http://10.0.0.1",
+            "http://localhost.alice.com",
+            "ftp://localhost",
+        ] {
+            assert!(key_url_candidates(address).is_err(), "{address}");
+        }
+    }
 
     #[test]
     fn cache_bounds_and_expiry() {

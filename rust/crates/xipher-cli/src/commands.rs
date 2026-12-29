@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 use std::fs::File;
-use std::io;
+use std::io::{self, IsTerminal};
 use std::path::Path;
 use xipher_runtime as rt;
 
@@ -116,7 +116,7 @@ pub(crate) fn encrypt(args: EncryptArgs, json_format: bool) {
 
 fn encrypt_text(
     key: Option<String>,
-    fetch: bool,
+    fetch: Option<bool>,
     ignore_password_policy: bool,
     args: EncryptTextArgs,
     json_format: bool,
@@ -152,21 +152,43 @@ fn encrypt_text(
     Ok(())
 }
 
+/// Whether the public key has to be loaded from the address in `key`.
+///
+/// A domain could also be a password, and taking it for one encrypts with something that everybody can guess. So
+/// somebody has to say which of the two it is. If there is nobody to ask, that is an error. The message doesn't repeat
+/// the value, because it could be a password and end up in a log.
+fn is_address(key: &str, fetch: Option<bool>, can_ask: bool) -> Result<bool, String> {
+    if let Some(fetch) = fetch {
+        return Ok(fetch);
+    }
+    if !rt::public_looks_like_domain(key) {
+        return Ok(false);
+    }
+    if can_ask {
+        return Ok(confirm_input(&format!(
+            "'{key}' looks like a domain. Fetch the public key from it?"
+        )));
+    }
+    Err("the key looks like a domain, but it could also be a password. Add --fetch to load the public key from there, or --fetch=false if it is a password".into())
+}
+
+fn check_web_auth(key: &str, fetch: Option<bool>) -> Result<(), String> {
+    if key.starts_with("XPK_") || fetch == Some(true) {
+        return Err("--web-auth cannot be used when encrypting to a recipient public key".into());
+    }
+    Ok(())
+}
+
 fn get_key_pwd_str(
     key: Option<String>,
-    fetch: bool,
+    fetch: Option<bool>,
     ignore_password_policy: bool,
     web_auth: bool,
     xipher_url: Option<String>,
     json_format: bool,
 ) -> Result<String, String> {
     if web_auth {
-        let key_flag = key.unwrap_or_default();
-        if key_flag.starts_with("XPK_") || fetch {
-            return Err(
-                "--web-auth cannot be used when encrypting to a recipient public key".into(),
-            );
-        }
+        check_web_auth(key.as_deref().unwrap_or(""), fetch)?;
         return get_secret_key_from_web_auth(xipher_url.as_deref().unwrap_or(""));
     }
     let mut key_flag_input = false;
@@ -177,16 +199,8 @@ fn get_key_pwd_str(
     } else {
         key_flag_input = true;
     }
-    let mut fetch = fetch;
-    if !fetch
-        && rt::public_looks_like_domain(&key_pwd_str)
-        && confirm_input(&format!(
-            "'{key_pwd_str}' looks like a domain. Fetch the public key from it?"
-        ))
-    {
-        fetch = true;
-    }
-    if fetch {
+    // The answer comes from where a text or a file could come from as well.
+    if is_address(&key_pwd_str, fetch, io::stdin().is_terminal())? {
         let (pub_key_str, name) =
             rt::fetch_public_key_from_url(&key_pwd_str).map_err(|e| e.to_string())?;
         if !name.is_empty() && !json_format {
@@ -236,7 +250,7 @@ fn choose_destination(
 
 fn encrypt_file(
     key: Option<String>,
-    fetch: bool,
+    fetch: Option<bool>,
     ignore_password_policy: bool,
     args: EncryptFileArgs,
     json_format: bool,
@@ -290,27 +304,34 @@ fn encrypt_file(
 
 fn encrypt_stream(
     key: Option<String>,
-    fetch: bool,
+    fetch: Option<bool>,
     ignore_password_policy: bool,
     args: EncryptStreamArgs,
     json_format: bool,
 ) -> Result<(), String> {
-    let _ = (fetch, ignore_password_policy);
+    let _ = ignore_password_policy;
+    let key = key.unwrap_or_default();
     let key_pwd = if args.web_auth {
+        check_web_auth(&key, fetch)?;
         get_secret_key_from_web_auth(args.xipher_url.as_deref().unwrap_or(""))?
-    } else {
-        let mut k = key.unwrap_or_default();
-        if k.is_empty() {
-            k = get_secret_key_or_pwd(false)?;
+    } else if key.is_empty() {
+        if fetch == Some(true) {
+            return Err("--fetch needs the address of a public key in --key".into());
         }
-        if k.is_empty() {
+        let secret = get_secret_key_or_pwd(false)?;
+        if secret.is_empty() {
             return Err(format!(
                 "set a public key using --key, provide a secret key or password via the {ENVAR_XIPHER_SECRET} environment variable, or use --web-auth"
             ));
         }
-        k
+        rt::resolve_key_for_encryption(&secret).map_err(|e| e.to_string())?
+    // The data comes from the standard input, so this command never asks.
+    } else if is_address(&key, fetch, false)? {
+        let (pub_key_str, _) = rt::fetch_public_key_from_url(&key).map_err(|e| e.to_string())?;
+        pub_key_str
+    } else {
+        rt::resolve_key_for_encryption(&key).map_err(|e| e.to_string())?
     };
-    let key_pwd = rt::resolve_key_for_encryption(&key_pwd).map_err(|e| e.to_string())?;
     let stdin = io::stdin();
     let stdout = io::stdout();
     rt::encrypt_stream(

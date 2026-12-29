@@ -50,8 +50,9 @@ xipher encrypt text --fetch -k "alice.example.com" -t "message"
 xipher keygen --auto --json
 ```
 
-`-k` accepts a public key, a secret key, a password, or a URL/domain. Use `XIPHER_SECRET` for
-non-interactive decryption.
+`-k` accepts a public key, a secret key, a password, or a URL/domain. Always add `--fetch` for a domain:
+without it, Xipher asks whether it is an address or a password, and fails if nobody can answer. Use
+`XIPHER_SECRET` for non-interactive decryption.
 
 ## Rules
 

@@ -53,8 +53,9 @@ pub struct KeygenArgs {
 pub struct EncryptArgs {
     #[arg(long, short = 'k', global = true)]
     pub key: Option<String>,
-    #[arg(long, global = true, num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
-    pub fetch: bool,
+    /// Whether `--key` is an address. Without it, only somebody who can answer decides what a domain means.
+    #[arg(long, global = true, num_args = 0..=1, default_missing_value = "true", require_equals = true, action = ArgAction::Set)]
+    pub fetch: Option<bool>,
     #[arg(long = "ignore-password-policy", global = true, num_args = 0..=1, default_missing_value = "true", default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub ignore_password_policy: bool,
     #[command(subcommand)]

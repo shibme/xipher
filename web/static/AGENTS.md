@@ -59,7 +59,7 @@ export XIPHER_SECRET="XSK_..."
 cat data.bin | xipher encrypt stream -k "XPK_..." > data.bin.xipher
 ```
 
-Symmetry: `-k` accepts a public key (asymmetric), a secret key (symmetric), a password, or a URL/domain. Only a public key can be shared with a sender.
+Symmetry: `-k` accepts a public key (asymmetric), a secret key (symmetric), a password, or a URL/domain. Only a public key can be shared with a sender. Always add `--fetch` for a domain: without it, Xipher asks whether it is an address or a password, and fails if nobody can answer.
 
 ## Safety rules for agents
 

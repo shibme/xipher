@@ -277,7 +277,7 @@ cat backup.tar | xipher encrypt stream -k "XPK_..." > backup.tar.xipher
 | `--file` | `-f` | The file to encrypt (`file` only) |
 | `--out` | `-o` | The file to write (`file` only) |
 | `--overwrite` | | Replaces the output file if there is one (`file` only) |
-| `--fetch` | | Takes `--key` as an address and loads the public key without asking |
+| `--fetch` | | Takes `--key` as an [address](#keyref-overview) and loads the public key without asking. With `--fetch=false`, it is a password. |
 | `--compress` | | Compresses before it encrypts (`file` and `stream`; text is always compressed) |
 | `--xiphertext` | | Writes `XCT_…` text instead of bytes (`file` and `stream`) |
 | `--web-auth` | `-w` | Gets your own key [from the browser](#cli-webauth) |
@@ -381,6 +381,7 @@ xipher encrypt text -k "alice.example.com" -t "Secret message"
 # > 'alice.example.com' looks like a domain. Fetch the public key from it? [y/N]:
 ```
 
+- In a **script**, nobody can answer that question. There, a domain without `--fetch` is an error. If it really is a password, say so with `--fetch=false`.
 - For a **domain** such as `alice.example.com`, Xipher looks at the [well-known path](#keyref-format) of that domain.
 - For an **address with a path** such as `example.com/alice`, it first looks exactly there, and then at the well-known path below it: `example.com/alice/.well-known/xipher`.
 - Only `https://` is allowed. The one exception is your own computer (`localhost`, `127.0.0.1` and `::1`), for development.
