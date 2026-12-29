@@ -174,7 +174,7 @@ jobs:
         C
         gcc /tmp/xipher_c_test.c -I rust/crates/xipher-capi \
           -L rust/target/release -Wl,-rpath,"$PWD/rust/target/release" \
-          -lxipher_capi -o /tmp/xipher_c_test
+          -lxipher -o /tmp/xipher_c_test
         /tmp/xipher_c_test
 
   action-test:

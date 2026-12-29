@@ -356,17 +356,17 @@ jobs:
         TDIR="rust/target/${TARGET_TRIPLE}/release"
         case "${TARGET_TRIPLE}" in
           *apple-darwin*)
-            LIB=$(find "$TDIR" -maxdepth 2 -name 'libxipher_capi.dylib' | head -1)
+            LIB=$(find "$TDIR" -maxdepth 2 -name 'libxipher.dylib' | head -1)
             cp "$LIB" "$STAGE/xipher.dylib"
             ;;
           *linux-gnu*)
-            LIB=$(find "$TDIR" -maxdepth 2 -name 'libxipher_capi.so' | head -1)
+            LIB=$(find "$TDIR" -maxdepth 2 -name 'libxipher.so' | head -1)
             cp "$LIB" "$STAGE/xipher.so"
             ;;
           *windows-msvc*)
-            DLL=$(find "$TDIR" -maxdepth 2 -name 'xipher_capi.dll' | head -1)
+            DLL=$(find "$TDIR" -maxdepth 2 -name 'xipher.dll' | head -1)
             cp "$DLL" "$STAGE/xipher.dll"
-            LIB=$(find "$TDIR" -maxdepth 3 -name 'xipher_capi.dll.lib' | head -1 || true)
+            LIB=$(find "$TDIR" -maxdepth 3 -name 'xipher.dll.lib' | head -1 || true)
             if [ -n "${LIB:-}" ]; then cp "$LIB" "$STAGE/xipher.lib"; fi
             ;;
         esac

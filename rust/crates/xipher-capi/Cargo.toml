@@ -6,7 +6,11 @@ license.workspace = true
 publish = false
 
 [lib]
-crate-type = ["cdylib", "staticlib", "rlib"]
+# On Windows, programs look for the library under the name that it was built with.
+name = "xipher"
+crate-type = ["cdylib", "staticlib"]
+doc = false
+doctest = false
 
 [dependencies]
 xipher.workspace = true
