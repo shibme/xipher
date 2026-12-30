@@ -4,7 +4,6 @@ pub(crate) const FAVICON_ICO: &str = "/favicon.ico";
 pub(crate) const ROOT: &str = "/";
 pub(crate) const LOGIN: &str = "/login";
 pub(crate) const CALLBACK: &str = "/callback";
-pub(crate) const CONSENT: &str = "/consent";
 pub(crate) const CANCEL: &str = "/cancel";
 pub(crate) const CREDENTIAL_USER: &str = "/api/v1/credential/user";
 pub(crate) const CREDENTIAL_GROUP: &str = "/api/v1/credential/group/{name}";

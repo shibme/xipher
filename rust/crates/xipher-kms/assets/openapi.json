@@ -203,7 +203,7 @@
       "get": {
         "tags": ["browser-flow"],
         "summary": "OIDC redirect URI",
-        "description": "Exchanges the authorization code for an ID token, then redirects to `/consent` with the token in the URL fragment.",
+        "description": "Exchanges the authorization code for an ID token, and answers with a page that lists the identities in it. After a choice, the page posts to the matching credential endpoint, and the server seals the result to the ephemeral public key.",
         "operationId": "browserCallback",
         "security": [],
         "parameters": [
@@ -211,22 +211,10 @@
           { "name": "state", "in": "query", "required": true, "description": "One-time provider-state id issued by `/login`.", "schema": { "type": "string" } }
         ],
         "responses": {
-          "302": { "description": "Redirect to `/consent#token=…`." },
+          "200": { "description": "Identity selection page.", "content": { "text/html": { "schema": { "type": "string" } } } },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "502": { "$ref": "#/components/responses/BadGateway" }
-        }
-      }
-    },
-    "/consent": {
-      "get": {
-        "tags": ["browser-flow"],
-        "summary": "Identity selection page",
-        "description": "Lists the identities available in the token. On confirmation the page posts to the matching credential endpoint and the server seals the result to the ephemeral public key.",
-        "operationId": "browserConsent",
-        "security": [],
-        "responses": {
-          "200": { "description": "Consent/identity selector page.", "content": { "text/html": { "schema": { "type": "string" } } } }
         }
       }
     },

@@ -1,36 +1,19 @@
 const KINDS = { user: 'Person', group: 'Group', service: 'Service' };
 const remembered = memory('xkms_remember_identity');
 const [form, rows, box, search] = [one('form'), one('.rows'), one('.switch input'), one('.search')];
-const TOO_LATE = ['clock', 'This sign-in is over', 'Every sign-in works once, and for 15 minutes. Go back to Xipher and start again.'];
-
-// The token comes after the #, so it is in no log of a server. It must not stay in the address either.
-const { token, state, provider } = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
-history.replaceState(null, '', location.pathname);
-
-/** Who somebody can be. XKMS checks the token itself when it is asked for a key. */
-function readIdentities() {
-  const payload = atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/'));
-  const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(payload, (letter) => letter.charCodeAt(0))));
-  const { user, service, group } = XKMS.claims[provider];
-  // Some providers send one group as text, and only more of them as a list.
-  const groups = [claims[group]].flat();
-  return [['user', claims[user]], ['service', claims[service]], ...groups.map((name) => ['group', name])]
-    .filter(([, id]) => id && typeof id === 'string')
-    .map(([kind, id]) => ({ kind, id }));
-}
+const { token, state, provider, identities, header: [header, before] } = XKMS;
 
 async function getKey({ kind, id }, remember) {
   if (remember) remembered.write(JSON.stringify({ provider, type: kind, id }));
   wait(['Getting the key for ', id]);
   const path = kind === 'group' ? `group/${encodeURIComponent(id)}` : kind;
-  const [header, before] = XKMS.header;
   const answer = await fetch(`/api/v1/credential/${path}?${new URLSearchParams({ state })}`, { method: 'POST', headers: { [header]: before + token } }).catch(() => ({}));
   if (answer.ok) {
     const { redirect } = await answer.json();
     return wait(['Going back to ', 'Xipher'], { go: () => location.assign(redirect) });
   }
   show();
-  if ([400, 401].includes(answer.status)) end(...TOO_LATE);
+  if ([400, 401].includes(answer.status)) end('clock', 'This sign-in is over', 'Every sign-in works once, and for 15 minutes. Go back to Xipher and start again.');
   else say(answer.status === 403 ? 'XKMS doesn’t give out a key for this identity.' : 'XKMS doesn’t answer. Try it again in a moment.');
 }
 
@@ -39,7 +22,7 @@ function end(symbol, title, advice) {
   change(() => one('.step').replaceChildren(make('span', 'outcome', icon(symbol)), make('h1', '', title), make('p', '', advice)));
 }
 
-function offer(identities) {
+function offer() {
   const chosen = () => identities[form.elements.identity.value];
   rows.append(
     ...identities.map(({ kind, id }, index) => {
@@ -78,10 +61,5 @@ function offer(identities) {
   else if (remembered.read()) remembered.clear();
 }
 
-let identities = [];
-try {
-  identities = readIdentities();
-} catch {}
-if (!token || !state) end(...TOO_LATE);
-else if (!identities.length) end('warning', 'Who are you?', 'You are signed in, but the identity provider doesn’t say as whom. An administrator can change which claims XKMS looks at.');
-else offer(identities);
+if (identities.length) offer();
+else end('warning', 'Who are you?', 'You are signed in, but the identity provider doesn’t say as whom. An administrator can change which claims XKMS looks at.');

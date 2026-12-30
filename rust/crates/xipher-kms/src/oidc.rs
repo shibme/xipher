@@ -6,7 +6,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jsonwebtoken::dangerous::insecure_decode_claims;
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{Algorithm, AlgorithmFamily, DecodingKey, Validation, decode, decode_header};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::sync::Mutex;
@@ -18,11 +18,11 @@ const PROVIDER_TIMEOUT: Duration = Duration::from_secs(15);
 /// Clocks are never exactly the same, so a token may seem to come from the near future.
 const CLOCK_DIFFERENCE: u64 = 5 * 60;
 
-#[derive(Debug, Clone)]
+/// Somebody can have more than one, and each of them has its own key.
+#[derive(Serialize)]
 pub struct Identity {
-    pub entity_type: String,
+    pub kind: &'static str,
     pub id: String,
-    pub name: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -366,50 +366,19 @@ impl Authenticator {
         }
     }
 
-    pub fn identities_from_claims(&self, claims: &Map<String, Value>) -> Vec<Identity> {
-        let name = string_claim(claims, "name");
-        let mut ids = Vec::new();
-        if !self.cfg.claims.user.is_empty() {
-            let v = string_claim(claims, &self.cfg.claims.user);
-            if !v.is_empty() {
-                ids.push(Identity {
-                    entity_type: ENTITY_USER.into(),
-                    id: v,
-                    name: name.clone(),
-                });
-            }
-        }
-        if !self.cfg.claims.service.is_empty() {
-            let v = string_claim(claims, &self.cfg.claims.service);
-            if !v.is_empty() {
-                ids.push(Identity {
-                    entity_type: ENTITY_SERVICE.into(),
-                    id: v,
-                    name: name.clone(),
-                });
-            }
-        }
-        if !self.cfg.claims.group.is_empty() {
-            for g in string_slice_claim(claims, &self.cfg.claims.group) {
-                ids.push(Identity {
-                    entity_type: ENTITY_GROUP.into(),
-                    id: g,
-                    name: name.clone(),
-                });
-            }
-        }
-        ids
-    }
-
-    pub fn has_identity(
-        &self,
-        claims: &Map<String, Value>,
-        entity_type: &str,
-        entity_id: &str,
-    ) -> bool {
-        self.identities_from_claims(claims)
-            .iter()
-            .any(|i| i.entity_type == entity_type && i.id == entity_id)
+    /// Who somebody can be with these claims.
+    pub fn identities(&self, claims: &Map<String, Value>) -> Vec<Identity> {
+        let names = &self.cfg.claims;
+        let one = |kind, claim: &str| (kind, vec![string_claim(claims, claim)]);
+        [
+            one(ENTITY_USER, &names.user),
+            one(ENTITY_SERVICE, &names.service),
+            (ENTITY_GROUP, string_slice_claim(claims, &names.group)),
+        ]
+        .into_iter()
+        .flat_map(|(kind, ids)| ids.into_iter().map(move |id| Identity { kind, id }))
+        .filter(|identity| !identity.id.is_empty())
+        .collect()
     }
 }
 

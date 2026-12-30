@@ -5,11 +5,11 @@ use crate::credential::{
     secret_key_from_seed,
 };
 use crate::memory;
-use crate::oidc::{Authenticator, string_claim, string_slice_claim, verify_any};
+use crate::oidc::{Authenticator, Identity, string_claim, string_slice_claim, verify_any};
 use crate::pages::{self, explain_errors};
 use crate::routes::{
-    API_CATALOG, CALLBACK, CANCEL, CONSENT, CREDENTIAL_GROUP, CREDENTIAL_SERVICE, CREDENTIAL_USER,
-    DOCS, DOCS_ASSET, FAVICON_ICO, FAVICON_SVG, HEALTH, LOGIN, OPENAPI, ROOT, public_key_route,
+    API_CATALOG, CALLBACK, CANCEL, CREDENTIAL_GROUP, CREDENTIAL_SERVICE, CREDENTIAL_USER, DOCS,
+    DOCS_ASSET, FAVICON_ICO, FAVICON_SVG, HEALTH, LOGIN, OPENAPI, ROOT, public_key_route,
 };
 use crate::security::{
     DEFAULT_CSP, allow_public_cors, clean_path_redirect, html_response, path_redirect,
@@ -91,7 +91,6 @@ impl Server {
             ("GET".to_string(), "/{$}".to_string()),
             ("GET".to_string(), LOGIN.to_string()),
             ("GET".to_string(), CALLBACK.to_string()),
-            ("GET".to_string(), CONSENT.to_string()),
             ("GET".to_string(), CANCEL.to_string()),
             ("POST".to_string(), CREDENTIAL_USER.to_string()),
             ("POST".to_string(), CREDENTIAL_GROUP.to_string()),
@@ -171,7 +170,6 @@ impl Server {
             .route(ROOT, get(handle_root))
             .route(LOGIN, get(handle_login))
             .route(CALLBACK, get(handle_callback))
-            .route(CONSENT, get(handle_consent))
             .route(CANCEL, get(handle_cancel))
             .route(CREDENTIAL_USER, post(handle_credential_user))
             .route(CREDENTIAL_GROUP, post(handle_credential_group))
@@ -560,48 +558,32 @@ async fn handle_callback(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) 
             return text_error(StatusCode::BAD_GATEWAY, "code exchange failed");
         }
     };
-    if let Err(e) = auth.verify(&raw_id_token).await {
-        log_failure(auth, &e);
-        return text_error(StatusCode::UNAUTHORIZED, "invalid id_token");
-    }
-    let new_id = match s.sign_ins.add(sign_in) {
-        Ok(id) => id,
-        Err(_) => return text_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
+    let claims = match auth.verify(&raw_id_token).await {
+        Ok(claims) => claims,
+        Err(e) => {
+            log_failure(auth, &e);
+            return text_error(StatusCode::UNAUTHORIZED, "invalid id_token");
+        }
     };
-    let frag = encode_pairs(&[
-        ("token", raw_id_token.as_str()),
-        (QUERY_STATE, new_id.as_str()),
-        ("provider", auth.cfg.name.as_str()),
-    ]);
-    redirect(&format!("/consent#{frag}"))
-}
-
-async fn handle_consent(State(s): State<Arc<Server>>) -> Response {
-    #[derive(Serialize)]
-    struct ClaimsInfo<'a> {
-        user: &'a str,
-        group: &'a str,
-        service: &'a str,
-    }
+    let Ok(state) = s.sign_ins.add(sign_in) else {
+        return text_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error");
+    };
+    /// The token is a part of the page. For an address, it could be too long: many proxies only allow 4 KB.
     #[derive(Serialize)]
     struct ConsentData<'a> {
-        /// The names of the claims, for each provider.
-        claims: BTreeMap<&'a str, ClaimsInfo<'a>>,
-        /// The header for the token, and what has to be before it.
+        token: &'a str,
+        state: &'a str,
+        provider: &'a str,
+        identities: Vec<Identity>,
+        /// Where the token has to be when the page asks for a key, and what has to be before it.
         header: (String, &'a str),
     }
-    let claims = s.auths.iter().map(|a| {
-        let claims = &a.cfg.claims;
-        let info = ClaimsInfo {
-            user: &claims.user,
-            group: &claims.group,
-            service: &claims.service,
-        };
-        (a.cfg.name.as_str(), info)
-    });
     let is_bearer = s.cfg.auth_header.r#type == AUTH_HEADER_BEARER;
     pages::CONSENT.render(&ConsentData {
-        claims: claims.collect(),
+        token: &raw_id_token,
+        state: &state,
+        provider: &auth.cfg.name,
+        identities: auth.identities(&claims),
         header: (
             s.cfg.auth_header_name(),
             if is_bearer { "Bearer " } else { "" },
@@ -670,6 +652,7 @@ async fn serve_credential(
         return respond_sealed(&s, state_id, &cred);
     }
     let mut h = HeaderMap::new();
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     write_json(&mut h, StatusCode::OK, &cred)
 }
 

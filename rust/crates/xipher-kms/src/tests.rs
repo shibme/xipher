@@ -454,13 +454,9 @@ async fn browse(app: &axum::Router, address: &str) -> (u16, String, String) {
     (status, policy, String::from_utf8(page.to_vec()).unwrap())
 }
 
-fn server_with_pages(auth_header: &str) -> axum::Router {
+fn server_with_pages() -> axum::Router {
     let mut cfg = test_cfg();
     cfg.xipher_home_url = "https://xipher.org".into();
-    if auth_header != "Authorization" {
-        cfg.auth_header.r#type = "custom".into();
-        cfg.auth_header.name = auth_header.into();
-    }
     let auths = ["Corp", "</script><script>alert(1)</script>"].map(|name| {
         let mut provider = test_provider();
         provider.name = name.into();
@@ -477,7 +473,7 @@ fn public_key() -> String {
 
 #[tokio::test]
 async fn no_address_is_too_strange() {
-    let app = server_with_pages("Authorization");
+    let app = server_with_pages();
     let open = async |address: &str| {
         let request = Request::builder()
             .uri(address)
@@ -515,7 +511,7 @@ async fn no_address_is_too_strange() {
 
 #[tokio::test]
 async fn a_sign_in_that_can_not_work_does_not_start() {
-    let app = server_with_pages("Authorization");
+    let app = server_with_pages();
     let (key, long) = (public_key(), "a".repeat(8 * 1024));
     let back = "xcb=https://xipher.org&provider=Corp";
     for (address, status, reason) in [
@@ -561,7 +557,7 @@ fn a_panic_does_not_lock_anybody_out() {
 
 #[tokio::test]
 async fn pages_only_run_their_own_code() {
-    let app = server_with_pages("Authorization");
+    let app = server_with_pages();
     let login = format!(
         "/login?xpk={}&xcb=https://xipher.org&state=%3C/script%3E",
         public_key()
@@ -570,7 +566,6 @@ async fn pages_only_run_their_own_code() {
     for (address, expected) in [
         ("/", 200),
         (&login, 200),
-        ("/consent", 200),
         ("/login", 400),
         ("/nowhere", 404),
     ] {
@@ -593,7 +588,7 @@ async fn pages_only_run_their_own_code() {
 
 #[tokio::test]
 async fn people_get_an_explanation_and_programs_get_text() {
-    let app = server_with_pages("Authorization");
+    let app = server_with_pages();
     let address = "/callback?code=a&state=b";
     let (status, _, page) = browse(&app, address).await;
     assert_eq!(status, 400);
@@ -609,17 +604,6 @@ async fn people_get_an_explanation_and_programs_get_text() {
     assert_eq!(kind, "text/plain; charset=utf-8");
     let text = response.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(text, "invalid or expired state\n");
-}
-
-#[tokio::test]
-async fn the_page_sends_the_token_where_xkms_looks_for_it() {
-    for (name, expected) in [
-        ("Authorization", r#""header":["Authorization","Bearer "]"#),
-        ("X-Sign-In", r#""header":["X-Sign-In",""]"#),
-    ] {
-        let (_, _, page) = browse(&server_with_pages(name), "/consent").await;
-        assert!(page.contains(expected), "{name}");
-    }
 }
 
 #[test]

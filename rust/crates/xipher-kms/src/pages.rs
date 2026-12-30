@@ -3,7 +3,7 @@
 use crate::security::{html_escape, html_response, nonce_b64, script_safe_json, text_error};
 use axum::body::to_bytes;
 use axum::extract::Request;
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use serde::Serialize;
@@ -58,7 +58,13 @@ impl Page<'_> {
             "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src {}; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
             self.connect
         );
-        html_response(StatusCode::OK, page, &csp)
+        let mut response = html_response(StatusCode::OK, page, &csp);
+        // The page can contain a token, so nobody may keep it.
+        let no_store = HeaderValue::from_static("no-store");
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, no_store);
+        response
     }
 }
 

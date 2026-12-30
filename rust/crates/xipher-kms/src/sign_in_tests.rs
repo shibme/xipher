@@ -117,17 +117,20 @@ impl Idp {
     }
 }
 
-async fn start_xkms(providers: Vec<OIDCProviderConfig>) -> axum::Router {
+/// Without a name for the header, it is the usual one.
+async fn start_xkms(providers: Vec<OIDCProviderConfig>, auth_header: &str) -> axum::Router {
     let name = format!("xkms-sign-in-{}", encode(&providers[0].issuer_url));
     let seed_file = std::env::temp_dir().join(name);
     std::fs::write(&seed_file, hex::encode((0u8..64).collect::<Vec<_>>())).unwrap();
+    let is_usual = auth_header.is_empty();
+    let header_type = if is_usual { "bearer" } else { "custom" };
     let cfg = Config {
         seed_file: seed_file.to_str().unwrap().into(),
         pubkey_path: "/xpk/".into(),
         providers,
         auth_header: AuthHeader {
-            r#type: "bearer".into(),
-            ..Default::default()
+            r#type: header_type.into(),
+            name: auth_header.into(),
         },
         credential: CredentialConfig {
             key: true,
@@ -192,20 +195,36 @@ fn now() -> u64 {
     time.unwrap().as_secs()
 }
 
-/// Sends a request to XKMS. Returns the status, the address that it leads to, and the content.
-async fn send(xkms: &axum::Router, method: &str, path: &str, token: &str) -> (u16, String, String) {
+/// Sends a request to XKMS. Returns the status, the headers and the content.
+async fn send_with(
+    xkms: &axum::Router,
+    (method, path): (&str, &str),
+    (header, value): (&str, &str),
+) -> (u16, HeaderMap, String) {
     let request = Request::builder()
         .method(method)
         .uri(path)
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header, value)
         .body(Body::empty())
         .unwrap();
     let response = xkms.clone().oneshot(request).await.unwrap();
-    let status = response.status().as_u16();
-    let location = response.headers().get(header::LOCATION);
-    let location = location.map_or(String::new(), |l| l.to_str().unwrap().into());
+    let (status, headers) = (response.status().as_u16(), response.headers().clone());
     let body = response.into_body().collect().await.unwrap().to_bytes();
-    (status, location, String::from_utf8(body.to_vec()).unwrap())
+    (status, headers, String::from_utf8(body.to_vec()).unwrap())
+}
+
+async fn send(xkms: &axum::Router, method: &str, path: &str, token: &str) -> (u16, String) {
+    let value = format!("Bearer {token}");
+    let (status, _, body) = send_with(xkms, (method, path), ("authorization", &value)).await;
+    (status, body)
+}
+
+/// What XKMS says to the script of a page.
+fn read_page(page: &str) -> Value {
+    assert_eq!(page.matches("<script").count(), 1, "{page}");
+    let (_, rest) = page.split_once("\nconst XKMS = ").unwrap();
+    let (data, _) = rest.split_once(";\n").unwrap();
+    serde_json::from_str(data).unwrap()
 }
 
 fn read_form(text: &str) -> HashMap<String, String> {
@@ -222,7 +241,7 @@ fn fragment(address: &str) -> HashMap<String, String> {
 #[tokio::test]
 async fn only_a_good_token_leads_to_a_key() {
     let idp = Idp::start(false).await;
-    let xkms = start_xkms(vec![idp.config("corp")]).await;
+    let xkms = start_xkms(vec![idp.config("corp")], "").await;
     let post = async |path: &str, token: &str| {
         send(&xkms, "POST", &format!("/api/v1/credential/{path}"), token).await
     };
@@ -235,12 +254,12 @@ async fn only_a_good_token_leads_to_a_key() {
         ("group/platform", "group", "platform"),
         ("group/org%2Fsecurity", "group", "org%2Fsecurity"),
     ] {
-        let (status, _, body) = post(path, &good).await;
+        let (status, body) = post(path, &good).await;
         assert_eq!(status, 200, "{path}: {body}");
         let credential: Value = serde_json::from_str(&body).unwrap();
         let key = SecretKey::parse_secret_key_str(credential["key"].as_str().unwrap()).unwrap();
         let address = format!("/xpk/corp/{kind}/{id}/.well-known/xipher");
-        let (_, _, body) = send(&xkms, "GET", &address, "").await;
+        let (_, body) = send(&xkms, "GET", &address, "").await;
         let public: Value = serde_json::from_str(&body).unwrap();
         let expected = key.public_key(false).unwrap().try_to_string().unwrap();
         assert_eq!(public["publicKey"], expected, "{path}");
@@ -318,10 +337,10 @@ async fn only_a_good_token_leads_to_a_key() {
 #[tokio::test]
 async fn nobody_waits_for_another_provider() {
     let (first, second) = (Idp::start(false).await, Idp::start(false).await);
-    let xkms = start_xkms(vec![first.config("first"), second.config("second")]).await;
+    let xkms = start_xkms(vec![first.config("first"), second.config("second")], "").await;
     let path = "/api/v1/credential/user";
     for _ in 0..3 {
-        let (status, _, _) = send(&xkms, "POST", path, &second.token_with(json!({}))).await;
+        let (status, _) = send(&xkms, "POST", path, &second.token_with(json!({}))).await;
         assert_eq!(status, 200);
     }
     assert_eq!(first.key_requests.load(Ordering::Relaxed), 0);
@@ -344,12 +363,16 @@ async fn a_failure_has_a_reason() {
 
 #[tokio::test]
 async fn a_person_signs_in_with_a_browser() {
-    for (is_picky, use_pkce) in [(false, None), (true, Some(true)), (false, Some(false))] {
+    for (is_picky, use_pkce, auth_header) in [
+        (false, None, ""),
+        (true, Some(true), "x-sign-in"),
+        (false, Some(false), ""),
+    ] {
         let idp = Idp::start(is_picky).await;
         let mut provider = idp.config("corp");
         provider.use_pkce = use_pkce;
         let has_pkce = use_pkce != Some(false);
-        let xkms = start_xkms(vec![provider]).await;
+        let xkms = start_xkms(vec![provider], auth_header).await;
         let mut verifiers = HashSet::new();
         let secret_key = SecretKey::new().unwrap();
         let public_key = secret_key
@@ -357,13 +380,18 @@ async fn a_person_signs_in_with_a_browser() {
             .unwrap()
             .try_to_string()
             .unwrap();
-        *idp.token.lock().unwrap() = idp.token_with(json!({}));
+        let evil = "</script><script>alert(1)</script>";
+        *idp.token.lock().unwrap() = idp.token_with(json!({ "groups": ["platform", "", evil] }));
 
         for round in 0..2 {
             let login =
                 format!("/login?xpk={public_key}&state=mine&xcb=https%3A%2F%2Fxipher.org%2F");
-            let (status, location, _) = send(&xkms, "GET", &login, "").await;
+            let open = async |address: &str| {
+                send_with(&xkms, ("GET", address), ("accept", "text/html")).await
+            };
+            let (status, headers, _) = open(&login).await;
             assert_eq!(status, 302);
+            let location = headers[header::LOCATION].to_str().unwrap();
             let (provider, asked) = location.split_once('?').unwrap();
             assert_eq!(provider, format!("{}/authorize", idp.issuer));
             let asked = read_form(asked);
@@ -371,13 +399,27 @@ async fn a_person_signs_in_with_a_browser() {
 
             // The browser comes back from the identity provider.
             let callback = format!("/callback?code=a%26b&state={}", asked["state"]);
-            let (status, location, body) = send(&xkms, "GET", &callback, "").await;
-            assert_eq!(status, 302, "{body}");
-            assert_eq!(send(&xkms, "GET", &callback, "").await.0, 400, "only once");
-            let consent = fragment(&location);
+            let (status, headers, page) = open(&callback).await;
+            assert_eq!(status, 200, "{page}");
+            assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+            assert_eq!(open(&callback).await.0, 400, "only once");
+            let page = read_page(&page);
+            assert_eq!(page["provider"], "corp");
+            let [alice, payments, platform, evil] = [
+                ("user", "alice@example.com"),
+                ("service", "payments"),
+                ("group", "platform"),
+                ("group", evil),
+            ]
+            .map(|(kind, id)| json!({ "kind": kind, "id": id }));
+            assert_eq!(page["identities"], json!([alice, payments, platform, evil]));
 
-            let credential = format!("/api/v1/credential/user?state={}", consent["state"]);
-            let (status, _, body) = send(&xkms, "POST", &credential, &consent["token"]).await;
+            // The page has to send the token where XKMS looks for it.
+            let text = |value: &Value| value.as_str().unwrap().to_string();
+            let [name, before] = [0, 1].map(|index| text(&page["header"][index]));
+            let value = before + &text(&page["token"]);
+            let path = format!("/api/v1/credential/user?state={}", text(&page["state"]));
+            let (status, _, body) = send_with(&xkms, ("POST", &path), (&name, &value)).await;
             assert_eq!(status, 200, "{body}");
             let answer: Value = serde_json::from_str(&body).unwrap();
             let address = answer["redirect"].as_str().unwrap();
