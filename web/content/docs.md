@@ -275,7 +275,7 @@ Each archive contains the program, and completions for Bash, Zsh and Fish:
 | System | Intel and AMD | ARM |
 | --- | --- | --- |
 | macOS | [`xipher_darwin_amd64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_darwin_amd64.zip) | [`xipher_darwin_arm64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_darwin_arm64.zip) |
-| Linux | [`xipher_linux_amd64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_linux_amd64.zip) | [`xipher_linux_arm64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_linux_arm64.zip), or [`xipher_linux_arm.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_linux_arm.zip) for 32 bits |
+| Linux | [`xipher_linux_amd64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_linux_amd64.zip) | [`xipher_linux_arm64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_linux_arm64.zip), or [`xipher_linux_arm.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_linux_arm.zip) for 32 bits (ARMv7) |
 | Windows | [`xipher_windows_amd64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_windows_amd64.zip) | [`xipher_windows_arm64.zip`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_windows_arm64.zip) |
 
 The file [`xipher_checksums.txt`](https://github.com/shibme/xipher/releases/download/v0.0.0/xipher_checksums.txt) has the SHA-256 checksum of everything in the release. This command says `OK` if yours is right. On macOS, write `shasum -a 256` instead of `sha256sum`:

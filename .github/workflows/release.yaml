@@ -491,7 +491,7 @@ jobs:
         set -euo pipefail
         go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
         export PATH="$(go env GOPATH)/bin:$PATH"
-        for entry in "amd64:amd64:amd64" "arm64:arm64:arm64" "arm:arm6:armv6" "arm:arm7:armv7"; do
+        for entry in "amd64:amd64:amd64" "arm64:arm64:arm64" "arm:arm7:armv7"; do
           asset_arch=$(echo "$entry" | cut -d: -f1)
           nfpm_arch=$(echo "$entry" | cut -d: -f2)
           pkg_arch=$(echo "$entry" | cut -d: -f3)
