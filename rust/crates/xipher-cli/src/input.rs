@@ -64,10 +64,16 @@ pub(crate) fn confirm_input(prompt: &str) -> bool {
     response == "y" || response == "yes"
 }
 
-pub(crate) fn get_hidden_input(prompt: &str) -> Result<Vec<u8>, String> {
+/// Asks for something that nobody else should see. `otherwise` says what to do if there is nobody to ask.
+pub(crate) fn get_hidden_input(prompt: &str, otherwise: &str) -> Result<Vec<u8>, String> {
+    // The question would only end up in the output of a script.
+    #[cfg(unix)]
+    if std::fs::File::open("/dev/tty").is_err() {
+        return Err(format!("there is no terminal to ask for it. {otherwise}"));
+    }
     print!("[Hidden] {prompt}");
     let _ = io::stdout().flush();
-    let input = rpassword::read_password().map_err(|e| e.to_string())?;
+    let input = rpassword::read_password().map_err(|e| format!("{e}. {otherwise}"))?;
     println!();
     Ok(input.into_bytes())
 }
@@ -75,8 +81,9 @@ pub(crate) fn get_hidden_input(prompt: &str) -> Result<Vec<u8>, String> {
 pub(crate) fn get_password_or_secret_key_from_user(
     confirm: bool,
     ignore_policy_check: bool,
+    otherwise: &str,
 ) -> Result<Vec<u8>, String> {
-    let password_or_secret_key = get_hidden_input("Enter a password or secret key: ")?;
+    let password_or_secret_key = get_hidden_input("Enter a password or secret key: ", otherwise)?;
     let as_str = String::from_utf8_lossy(&password_or_secret_key).to_string();
     if xipher::SecretKey::is_secret_key_str(&as_str) {
         return Ok(password_or_secret_key);
@@ -85,7 +92,7 @@ pub(crate) fn get_password_or_secret_key_from_user(
         pwd_check(&as_str)?;
     }
     if confirm {
-        let confirm_password = get_hidden_input("Confirm password or secret key: ")?;
+        let confirm_password = get_hidden_input("Confirm password or secret key: ", otherwise)?;
         if password_or_secret_key != confirm_password {
             return Err("passwords do not match".into());
         }

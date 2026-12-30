@@ -53,8 +53,9 @@ xipher keygen --auto --json
 `-k` accepts a public key, a secret key, a password, or a URL/domain. Always add `--fetch` for a domain:
 without it, Xipher asks whether it is an address or a password, and fails if nobody can answer.
 
-Without a person, set `XIPHER_SECRET` to the secret key or the password. All `decrypt` commands and
-`encrypt stream` use it. `encrypt text` and `encrypt file` need `-k`, and `keygen` needs `--auto`.
+Without a person, set `XIPHER_SECRET` to the secret key or the password. Every command uses it instead of
+asking: `keygen` for the public key, `decrypt`, and `encrypt` if there is no `-k`. Up to version 2.0.0,
+`keygen`, `encrypt text` and `encrypt file` ignored it: they need `--auto` or `-k` there.
 
 ## Rules
 

@@ -2,6 +2,7 @@ use serde_json::{Map, Value};
 use std::fs::File;
 use std::io::{self, IsTerminal};
 use std::path::Path;
+use xipher::{PublicKey, SecretKey};
 use xipher_runtime as rt;
 
 use crate::cli::*;
@@ -17,6 +18,26 @@ const XIPHER_PUB_KEY_FILE_EXT: &str = ".xpk";
 const XIPHER_FILE_EXT: &str = ".xipher";
 const FILE_WRITE_THRESHOLD: usize = 1024 * 1024;
 const ENVAR_XIPHER_SECRET: &str = "XIPHER_SECRET";
+
+/// The secret key or the password in the variable. Files and Kubernetes secrets often end with a line break, but what
+/// somebody types never does.
+fn secret_in_variable() -> Option<String> {
+    let value = std::env::var(ENVAR_XIPHER_SECRET).unwrap_or_default();
+    let secret = value.trim_end_matches(['\r', '\n']);
+    (!secret.is_empty()).then(|| secret.into())
+}
+
+/// A password in the variable has to be as good as one that somebody types.
+fn check_password_in_variable(password: &str, ignore_policy: bool) -> Result<(), String> {
+    // For `encrypt`, spaces around a password don't count, but for `decrypt` they do.
+    if password.trim() != password {
+        return Err(format!("{ENVAR_XIPHER_SECRET} starts or ends with a space"));
+    }
+    if ignore_policy {
+        return Ok(());
+    }
+    pwd_check(password).map_err(|e| format!("{ENVAR_XIPHER_SECRET}: {e}"))
+}
 
 pub(crate) fn keygen(args: KeygenArgs, json_format: bool) {
     if let Err(e) = keygen_inner(args, json_format) {
@@ -38,8 +59,27 @@ pub(crate) fn keygen_inner(args: KeygenArgs, json_format: bool) -> Result<(), St
             println!("Keep this secret key private. Anyone with it can decrypt your data.");
         }
         secret
+    } else if let Some(secret) = secret_in_variable() {
+        if PublicKey::is_pub_key_str(&rt::get_sanitised_value(&secret, PublicKey::is_pub_key_str)) {
+            return Err(format!(
+                "{ENVAR_XIPHER_SECRET} contains a public key, but this needs a secret key or a password"
+            ));
+        }
+        if !SecretKey::is_secret_key_str(&secret) {
+            check_password_in_variable(&secret, args.ignore_password_policy)?;
+        }
+        if json_format {
+            result_map.insert("derivedFrom".into(), ENVAR_XIPHER_SECRET.into());
+        } else {
+            println!("Derived from the secret in {ENVAR_XIPHER_SECRET}.");
+        }
+        secret
     } else {
-        let password = get_password_or_secret_key_from_user(true, args.ignore_password_policy)?;
+        let password = get_password_or_secret_key_from_user(
+            true,
+            args.ignore_password_policy,
+            &format!("Set {ENVAR_XIPHER_SECRET}, or create a random key with --auto"),
+        )?;
         String::from_utf8_lossy(&password).to_string()
     };
     let (pub_key_str, pub_key_url) =
@@ -130,7 +170,10 @@ fn encrypt_text(
         json_format,
     )?;
     let input = match args.text.as_deref() {
-        None | Some("") => get_hidden_input("Enter text to encrypt: ")?,
+        None | Some("") => get_hidden_input(
+            "Enter text to encrypt: ",
+            "Add it with --text, or pipe it in with --text -",
+        )?,
         Some("-") => read_stdin_to_end()?,
         Some(t) => t.as_bytes().to_vec(),
     };
@@ -179,6 +222,22 @@ fn check_web_auth(key: &str, fetch: Option<bool>) -> Result<(), String> {
     Ok(())
 }
 
+/// `encrypt` with the key in the variable, instead of asking for one.
+fn key_from_variable(
+    secret: &str,
+    ignore_password_policy: bool,
+    json_format: bool,
+) -> Result<String, String> {
+    let (key, is_key, _) = rt::try_get_sanitised_key_or_pwd(secret).map_err(|e| e.to_string())?;
+    if !is_key {
+        check_password_in_variable(secret, ignore_password_policy)?;
+    }
+    if !json_format {
+        println!("Using {ENVAR_XIPHER_SECRET}, because there is no --key.");
+    }
+    Ok(key)
+}
+
 fn get_key_pwd_str(
     key: Option<String>,
     fetch: Option<bool>,
@@ -191,10 +250,17 @@ fn get_key_pwd_str(
         check_web_auth(key.as_deref().unwrap_or(""), fetch)?;
         return get_secret_key_from_web_auth(xipher_url.as_deref().unwrap_or(""));
     }
+    let otherwise = format!("Add --key, or set {ENVAR_XIPHER_SECRET}");
     let mut key_flag_input = false;
     let mut key_pwd_str = key.unwrap_or_default();
     if key_pwd_str.is_empty() {
-        let input = get_hidden_input("Enter a public key, secret key, or password: ")?;
+        // With --fetch, it has to be an address, and the variable never contains one.
+        if fetch != Some(true)
+            && let Some(secret) = secret_in_variable()
+        {
+            return key_from_variable(&secret, ignore_password_policy, json_format);
+        }
+        let input = get_hidden_input("Enter a public key, secret key, or password: ", &otherwise)?;
         key_pwd_str = String::from_utf8_lossy(&input).to_string();
     } else {
         key_flag_input = true;
@@ -217,7 +283,7 @@ fn get_key_pwd_str(
         if !ignore_password_policy {
             pwd_check(&key_pwd_str)?;
         }
-        let confirm_pwd = get_hidden_input("Confirm password: ")?;
+        let confirm_pwd = get_hidden_input("Confirm password: ", &otherwise)?;
         if String::from_utf8_lossy(&confirm_pwd) != key_pwd_str {
             return Err("passwords do not match".into());
         }
@@ -347,12 +413,12 @@ fn encrypt_stream(
 }
 
 fn get_secret_key_or_pwd(interactive: bool) -> Result<String, String> {
-    let env_secret = std::env::var(ENVAR_XIPHER_SECRET).unwrap_or_default();
-    if !env_secret.is_empty() {
-        return Ok(env_secret);
+    if let Some(secret) = secret_in_variable() {
+        return Ok(secret);
     }
     if interactive {
-        let pwd = get_password_or_secret_key_from_user(false, true)?;
+        let otherwise = format!("Set {ENVAR_XIPHER_SECRET}, or use --web-auth");
+        let pwd = get_password_or_secret_key_from_user(false, true, &otherwise)?;
         Ok(String::from_utf8_lossy(&pwd).to_string())
     } else {
         Ok(String::new())

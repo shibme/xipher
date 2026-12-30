@@ -1,32 +1,19 @@
 //! A domain in `--key` could be an address or a password. Taking an address for a password encrypts with something that
 //! everybody can guess, so the command line must never do that on its own.
 
+mod common;
+
+use common::error_of;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::process::{Command, Output, Stdio};
+use std::process::Output;
 use xipher::SecretKey;
 
 const DOMAIN: &str = "no-such-domain.example.com";
 const SECRET: &str = "first line\nsecond line\n";
 
-/// Runs the command line like a script would do it: nobody is there to answer questions.
 fn xipher(args: &[&str], input: &str) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_xipher"))
-        .args(args)
-        .env_remove("XIPHER_SECRET")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    // It may end before it has read everything.
-    let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
-    child.wait_with_output().unwrap()
-}
-
-fn error_of(output: &Output) -> String {
-    assert_eq!(output.status.code(), Some(1));
-    String::from_utf8_lossy(&output.stderr).to_string()
+    common::xipher(args, input.as_bytes(), None)
 }
 
 /// A website with a public key at the well-known path. Returns its address.

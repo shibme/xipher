@@ -1,0 +1,175 @@
+//! The variable `XIPHER_SECRET` answers the question for a key. It has to mean the same in every command, so that whatever
+//! somebody encrypts with it can also be decrypted with it.
+
+mod common;
+
+use common::error_of;
+use serde_json::Value;
+use std::path::PathBuf;
+use xipher::SecretKey;
+
+const PASSWORD: &str = "Correct_Horse_42!";
+const MESSAGE: &str = "first line\nsecond line\n";
+
+fn run(args: &[&str], input: &[u8], secret: &str) -> Vec<u8> {
+    let output = common::xipher(args, input, Some(secret));
+    assert!(output.status.success(), "{args:?}: {output:?}");
+    output.stdout
+}
+
+/// Runs a command with `--json`, and returns one part of its answer.
+fn ask(args: &[&str], secret: &str, name: &str) -> String {
+    let answer: Value = serde_json::from_slice(&run(args, b"", secret)).unwrap();
+    answer[name].as_str().unwrap_or_default().into()
+}
+
+fn new_folder(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("xipher-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+fn new_secret_key() -> String {
+    SecretKey::new().unwrap().try_to_string().unwrap()
+}
+
+#[test]
+fn every_command_means_the_same_secret() {
+    let folder = new_folder("secret");
+    let file = folder.join("report.txt");
+    std::fs::write(&file, MESSAGE).unwrap();
+    let (path, sealed) = (
+        file.to_str().unwrap(),
+        format!("{}.xipher", file.to_str().unwrap()),
+    );
+    let key = new_secret_key();
+    for (written, read) in [
+        (key.clone(), key.clone()),
+        // Files and Kubernetes secrets often end with a line break.
+        (format!("{key}\n"), key.clone()),
+        (key.clone(), format!("{key}\r\n")),
+        (format!("{PASSWORD}\n"), PASSWORD.into()),
+        (PASSWORD.into(), format!("{PASSWORD}\n")),
+    ] {
+        let encrypt = ["encrypt", "text", "--json", "-t", MESSAGE];
+        let text = ask(&encrypt, &written, "encryptedText");
+        let decrypt = ["decrypt", "text", "--json", "-c", &text];
+        assert_eq!(ask(&decrypt, &read, "decryptedText"), MESSAGE);
+
+        let stream = run(&["encrypt", "stream"], MESSAGE.as_bytes(), &written);
+        let opened = run(&["decrypt", "stream"], &stream, &read);
+        assert_eq!(opened, MESSAGE.as_bytes());
+
+        run(
+            &["encrypt", "file", "--overwrite", "-f", path],
+            b"",
+            &written,
+        );
+        std::fs::remove_file(&file).unwrap();
+        run(&["decrypt", "file", "-f", &sealed], b"", &read);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), MESSAGE);
+
+        let public_key = ask(&["keygen", "--json"], &written, "publicKey");
+        let text = ask(
+            &[&encrypt[..], &["-k", &public_key]].concat(),
+            "",
+            "encryptedText",
+        );
+        let decrypt = ["decrypt", "text", "--json", "-c", &text];
+        assert_eq!(ask(&decrypt, &read, "decryptedText"), MESSAGE);
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn it_says_where_the_key_comes_from() {
+    let key = new_secret_key();
+    let said = |args: &[&str]| String::from_utf8(run(args, b"", &key)).unwrap();
+    assert!(said(&["keygen"]).starts_with("Derived from the secret in XIPHER_SECRET.\n"));
+    assert_eq!(
+        ask(&["keygen", "--json"], &key, "derivedFrom"),
+        "XIPHER_SECRET"
+    );
+    let text = said(&["encrypt", "text", "-t", MESSAGE]);
+    assert!(text.starts_with("Using XIPHER_SECRET, because there is no --key.\n"));
+}
+
+#[test]
+fn whatever_somebody_chooses_counts_more() {
+    let (own, alice) = (new_secret_key(), SecretKey::new().unwrap());
+    let public_key = alice.public_key(false).unwrap().try_to_string().unwrap();
+    let args = ["encrypt", "text", "-t", MESSAGE, "-k", &public_key];
+    let said = String::from_utf8(run(&args, b"", &own)).unwrap();
+    assert!(!said.contains("XIPHER_SECRET"), "{said}");
+    let (_, text) = said.split_once("Encrypted text: ").unwrap();
+    let text = text.lines().next().unwrap();
+    assert_eq!(alice.decrypt(text.as_bytes()).unwrap(), MESSAGE.as_bytes());
+
+    let answer: Value =
+        serde_json::from_slice(&run(&["keygen", "--auto", "--json"], b"", &own)).unwrap();
+    assert!(answer["secretKey"].as_str().unwrap() != own && answer["derivedFrom"].is_null());
+}
+
+#[test]
+fn a_bad_secret_is_refused() {
+    let folder = new_folder("bad-secret");
+    let file = folder.join("report.txt");
+    std::fs::write(&file, MESSAGE).unwrap();
+    let commands = [
+        &["keygen"][..],
+        &["encrypt", "text", "-t", MESSAGE],
+        &["encrypt", "file", "-f", file.to_str().unwrap()],
+    ];
+    let refuse = |args: &[&str], secret: &str, reason: &str| {
+        let output = common::xipher(args, b"", Some(secret));
+        let error = error_of(&output);
+        assert!(error.contains(reason), "{args:?}: {error}");
+        assert!(!error.contains(secret.trim()), "nobody may see it: {error}");
+        assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
+    };
+    for command in commands {
+        refuse(command, "hunter2", "XIPHER_SECRET: password must be");
+        // For `decrypt`, the spaces would be a part of it.
+        let spaces = format!(" {PASSWORD} ");
+        let careless = [command, &["--ignore-password-policy"]].concat();
+        refuse(&careless, &spaces, "starts or ends with a space");
+    }
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+    std::fs::remove_dir_all(&folder).unwrap();
+
+    let weak = ["keygen", "--ignore-password-policy", "--json"];
+    assert!(ask(&weak, "hunter2", "publicKey").starts_with("XPK_"));
+
+    // Everybody knows a public key, so it must never become a password.
+    let public_key = ask(&["keygen", "--json"], &new_secret_key(), "publicKey");
+    for secret in [
+        public_key.clone(),
+        format!("https://xipher.org/#{public_key}"),
+    ] {
+        refuse(&weak, &secret, "contains a public key");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn if_there_is_nobody_to_ask_an_error_says_what_to_do() {
+    for (args, advice) in [
+        (&["keygen"][..], "--auto"),
+        (&["encrypt", "text", "-t", MESSAGE], "--key"),
+        (&["encrypt", "text", "-k", PASSWORD], "--text"),
+        (&["decrypt", "text", "-c", "XCT_AAAA"], "--web-auth"),
+    ] {
+        // Pipelines set a variable to nothing if they don't know the secret.
+        for secret in [None, Some("")] {
+            let output = common::xipher(args, b"", secret);
+            let error = error_of(&output);
+            assert!(error.contains("there is no terminal"), "{args:?}: {error}");
+            assert!(error.contains(advice), "{args:?}: {error}");
+            assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
+        }
+    }
+    // An address is something that the variable doesn't contain.
+    let fetch = ["encrypt", "text", "--fetch", "-t", MESSAGE];
+    let output = common::xipher(&fetch, b"", Some(PASSWORD));
+    assert!(error_of(&output).contains("there is no terminal"));
+}

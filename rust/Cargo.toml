@@ -49,6 +49,10 @@ wasm-bindgen = "0.2"
 libc = "0.2"
 chrono = "0.4"
 
+# Without this, a password takes ten seconds in the tests.
+[profile.dev.package.argon2]
+opt-level = 3
+
 [profile.release]
 lto = "fat"
 opt-level = 3

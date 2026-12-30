@@ -57,13 +57,14 @@ cat backup.tar.xipher | xipher decrypt stream > backup.tar
 # Fetch a published key instead of pasting one
 xipher encrypt text --fetch -k "alice.example.com" -t "message"
 
-# Non-interactive (CI): key or password from the environment
+# Non-interactive (CI): secret key or password from the environment
 export XIPHER_SECRET="XSK_..."
+xipher keygen
 xipher decrypt file -f config.env.xipher
 cat data.bin | xipher encrypt stream > data.bin.xipher
 ```
 
-`XIPHER_SECRET` works for all `decrypt` commands and for `encrypt stream`. `encrypt text` and `encrypt file` need `-k` or a person who answers, and `keygen` needs `--auto` or a person who types the password.
+Every command uses `XIPHER_SECRET` instead of asking: `keygen` derives the public key from it, `decrypt` decrypts with it, and `encrypt` encrypts with it if there is no `-k`. Explicit options win: `-k`, `--fetch`, `--web-auth`, and `--auto` for `keygen`. Without the variable and without a terminal, a command that would have to ask fails. Up to version 2.0.0, `keygen`, `encrypt text` and `encrypt file` ignored the variable.
 
 Symmetry: `-k` accepts a public key (asymmetric), a secret key (symmetric), a password, or a URL/domain. Only a public key can be shared with a sender. Always add `--fetch` for a domain: without it, Xipher asks whether it is an address or a password, and fails if nobody can answer.
 

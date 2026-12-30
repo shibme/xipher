@@ -316,12 +316,14 @@ xipher keygen --public-key-file mykey.xpk
 
 A new password needs at least 10 characters. Among them have to be a capital letter, a small letter, a number and one of `!@#$%^&*()_+=`. Everything else, even a space, is only allowed with `--ignore-password-policy`.
 
+If the variable [`XIPHER_SECRET`](#cli-env) contains a secret key or a password, `keygen` doesn't ask. It creates the public key for that one, and says so.
+
 <a id="cli-encrypt"></a>
 
 ### Encrypt
 
 ```bash
-# Text. Without -k, Xipher asks for a key or a password.
+# Text for yourself. Xipher asks for your key or your password.
 xipher encrypt text -t "Secret message"
 
 # Text for somebody else, with their public key
@@ -339,7 +341,7 @@ cat backup.tar | xipher encrypt stream -k "XPK_..." > backup.tar.xipher
 
 | Option | Short | What it does |
 | --- | --- | --- |
-| `--key` | `-k` | A public key, a secret key, a password, or the [address of a public key](#keyref-overview) |
+| `--key` | `-k` | A public key, a secret key, a password, or the [address of a public key](#keyref-overview). Without it, Xipher uses the variable [`XIPHER_SECRET`](#cli-env), or asks. |
 | `--text` | `-t` | The text to encrypt, or `-` for the standard input (`text` only) |
 | `--file` | `-f` | The file to encrypt (`file` only) |
 | `--out` | `-o` | The file to write (`file` only) |
@@ -354,7 +356,7 @@ cat backup.tar | xipher encrypt stream -k "XPK_..." > backup.tar.xipher
 
 ### Decrypt
 
-Xipher asks for the secret key or the password, unless the variable `XIPHER_SECRET` contains it.
+Xipher asks for the secret key or the password, unless the variable [`XIPHER_SECRET`](#cli-env) contains it.
 
 ```bash
 # Text
@@ -416,19 +418,28 @@ xipher decrypt text --web-auth --xipher-url "https://xipher.example.com" -c "XCT
 
 <!-- also: CI, CD, pipeline, cron, automation, stdin, environment variables -->
 
-Scripts and pipelines can't answer questions, so they have to know the key from the start. Where it comes from depends on the command:
+Scripts and pipelines can't answer questions. So put the secret key or the password into the variable `XIPHER_SECRET`, and Xipher takes it from there:
 
-| Command | Where the key comes from |
+| Command | What it does with `XIPHER_SECRET` |
 | --- | --- |
-| `decrypt text`, `decrypt file` and `decrypt stream` | The variable `XIPHER_SECRET`, with a secret key or a password |
-| `encrypt stream` | `--key`, or `XIPHER_SECRET` if there is none |
-| `encrypt text` and `encrypt file` | Only `--key` |
-| `keygen` | `--auto`. For the public key of a password, somebody has to type it. |
+| `keygen` | Creates the public key for it |
+| `encrypt text`, `encrypt file` and `encrypt stream` | Encrypts with it, if there is no `--key` |
+| `decrypt text`, `decrypt file` and `decrypt stream` | Decrypts with it |
 
 ```bash
 export XIPHER_SECRET="XSK_..."   # or a password
-cat data.bin | xipher encrypt stream -k "XPK_..." > data.bin.xipher
-cat data.bin.xipher | xipher decrypt stream > data.bin
+
+# The public key that others need to encrypt for you
+xipher keygen --public-key-file mykey.xpk
+
+# What they have encrypted for you
+xipher decrypt file -f report.pdf.xipher
+
+# A backup that only you can open
+tar -cz documents | xipher encrypt stream > documents.tar.gz.xipher
+
+# Something for somebody else, with their public key
+xipher encrypt file -k "XPK_..." -f config.env
 
 # Results, and also errors, as JSON
 xipher keygen --auto --json
@@ -439,10 +450,13 @@ source <(xipher completion zsh)
 xipher version
 ```
 
-`--json`, or `-j`, works with every command. If something goes wrong, the exit code is `1`.
+- **What you say in the command counts more** than the variable: `--key`, `--fetch`, `--web-auth`, and `--auto` for `keygen`.
+- **You can see where a key came from.** If they use the variable, `keygen`, `encrypt text` and `encrypt file` say so. With `--json`, `keygen` answers with `"derivedFrom": "XIPHER_SECRET"`.
+- **Weak passwords** are refused by these three, the same as if you type one. `--ignore-password-policy` accepts them.
+- `--json`, or `-j`, works with every command. If something goes wrong, the exit code is `1`.
 
 > [!WARNING]
-> **Don't put secrets into the options of a command.** While it runs, others on the same computer can see them, and your shell remembers them. A public key in `--key` is fine. With a secret key or a password, use `encrypt stream` and `XIPHER_SECRET`. Confidential text can come from the standard input, with `-t -`.
+> **Don't put secrets into the options of a command.** While it runs, others on the same computer can see them, and your shell remembers them. A public key in `--key` is fine. A secret key or a password belongs in `XIPHER_SECRET`. Confidential text can come from the standard input, with `-t -`.
 
 <a id="keyref-overview"></a>
 

@@ -1,6 +1,8 @@
 use clap::{ArgAction, Parser, Subcommand};
 use clap_complete::Shell;
 
+const SECRET_OR_QUESTION: &str = "The password or secret key comes from the variable XIPHER_SECRET. If it isn't set, Xipher asks for it.";
+
 #[derive(Parser, Debug)]
 #[command(
     name = "xipher",
@@ -23,6 +25,7 @@ pub enum Commands {
     /// Show version information
     Version,
     /// Generate a key pair, or derive a public key from a password/secret key
+    #[command(after_help = SECRET_OR_QUESTION)]
     Keygen(KeygenArgs),
     /// Encrypt data
     #[command(aliases = ["encr", "enc", "en", "e"])]
@@ -58,7 +61,7 @@ pub struct KeygenArgs {
 
 #[derive(Parser, Debug)]
 pub struct EncryptArgs {
-    /// Public key, secret key, password, or a URL/domain serving a public key
+    /// Public key, secret key, password, or a URL/domain serving a public key (default: the variable XIPHER_SECRET)
     #[arg(long, short = 'k', global = true)]
     pub key: Option<String>,
     /// Fetch the public key from the URL or domain in --key; with --fetch=false, the value is a password
@@ -146,12 +149,15 @@ pub struct DecryptArgs {
 #[derive(Subcommand, Debug)]
 pub enum DecryptCmd {
     /// Decrypt an encrypted text string
-    #[command(aliases = ["txt", "t", "string", "str", "s"])]
+    #[command(aliases = ["txt", "t", "string", "str", "s"], after_help = SECRET_OR_QUESTION)]
     Text(DecryptTextArgs),
     /// Decrypt an encrypted file
-    #[command(alias = "f")]
+    #[command(alias = "f", after_help = SECRET_OR_QUESTION)]
     File(DecryptFileArgs),
     /// Decrypt data from stdin to stdout
+    #[command(
+        after_help = "The password or secret key has to be in the variable XIPHER_SECRET, unless you use --web-auth."
+    )]
     Stream(DecryptStreamArgs),
 }
 
