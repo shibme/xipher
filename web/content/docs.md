@@ -776,9 +776,10 @@ seed_file: /run/xkms/seed
 # This only affects addresses, not the keys.
 # pubkey_path: /xpk/
 
-# The identity providers. The name of each one is part of the addresses below
-# /xpk/{id}/… and of the calculation of keys, so the same person gets another
-# key from another provider. With only one provider, nobody has to choose.
+# The identity providers. Give each one a name of letters, digits and hyphens.
+# It is part of the addresses below /xpk/{id}/… and of the calculation of keys,
+# so the same person gets another key from another provider. With only one
+# provider, nobody has to choose.
 providers:
   corp-sso:
     name: "Corporate SSO"

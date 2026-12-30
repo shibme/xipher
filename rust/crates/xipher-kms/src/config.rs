@@ -1,3 +1,4 @@
+use crate::credential::can_share_keys;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
@@ -305,6 +306,13 @@ impl Config {
                 return Err(format!(
                     "provider {:?}: at least one of claims.user/group/service is required",
                     p.id
+                ));
+            }
+            let mut others = self.providers.iter();
+            if let Some(other) = others.find(|other| can_share_keys(&other.id, &p.id)) {
+                return Err(format!(
+                    "providers {:?} and {:?} can't be used together, because their users could get the same keys. Rename one of them, which changes the keys of its users",
+                    other.id, p.id
                 ));
             }
         }

@@ -30,10 +30,11 @@ config:
   # defaults to /xpk/ when unset. Routing only - does not affect key derivation.
   pubkey_path: ""
 
-  # REQUIRED. OIDC identity providers keyed by a URL-safe ID. The key is used in
-  # /xpk/{id}/… paths and as part of HKDF key derivation. With a single
-  # provider the sign-in selector page is skipped entirely. At least one
-  # provider is required; each must set issuer_url and client_id.
+  # REQUIRED. OIDC identity providers keyed by an ID of letters, digits and
+  # hyphens. The key is used in /xpk/{id}/… paths and as part of HKDF key
+  # derivation. With a single provider the sign-in selector page is skipped
+  # entirely. At least one provider is required; each must set issuer_url and
+  # client_id.
   #
   # The client secret is pulled from a Kubernetes Secret via clientSecretRef;
   # the chart wires it into a per-provider env var automatically. Omit it for

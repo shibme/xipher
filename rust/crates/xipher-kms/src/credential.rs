@@ -37,6 +37,14 @@ pub fn derive_seed(
     Ok(seed)
 }
 
+/// IDs can contain colons, so two providers can lead to the same text in `derive_seed`. With `corp` and `corp:user`, the
+/// user `user:alice` of the first one would get the key of the user `alice` of the second one.
+pub(crate) fn can_share_keys(provider_id: &str, longer_id: &str) -> bool {
+    [ENTITY_USER, ENTITY_GROUP, ENTITY_SERVICE]
+        .iter()
+        .any(|kind| format!("{longer_id}:").starts_with(&format!("{provider_id}:{kind}:")))
+}
+
 /// Fills `output` with bytes that depend on the master seed and on `info`.
 pub(crate) fn derive(master: &[u8], info: &str, output: &mut [u8]) -> Result<(), String> {
     let (mut key, hkdf) = Hkdf::<Sha256>::extract(None, master);

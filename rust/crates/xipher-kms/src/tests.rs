@@ -71,6 +71,41 @@ async fn derive_seed_deterministic() {
     assert!(sk.try_to_string().is_ok());
 }
 
+#[test]
+fn providers_that_could_share_keys_are_refused() {
+    let seed = |provider, id| derive_seed(&[7; 64], provider, ENTITY_USER, id).unwrap();
+    assert_eq!(seed("corp", "user:alice"), seed("corp:user", "alice"));
+
+    let check = |ids: [&str; 2]| {
+        let mut config = test_cfg();
+        config.server.port = 8080;
+        config.seed_file = "seed".into();
+        let provider = |id: &str| OIDCProviderConfig {
+            id: id.into(),
+            name: id.into(),
+            ..test_provider()
+        };
+        config.providers = ids.map(provider).into();
+        config.validate()
+    };
+    for ids in [
+        ["corp", "corp:user"],
+        ["corp:group:eu", "corp"],
+        ["corp:eu", "corp:eu:service"],
+    ] {
+        let error = check(ids).unwrap_err();
+        assert!(error.contains("the same keys"), "{ids:?}: {error}");
+    }
+    for ids in [
+        ["corp", "corp-user"],
+        ["corp", "corp:users"],
+        ["corp", "corp:eu"],
+        ["user", "corp:user"],
+    ] {
+        assert_eq!(check(ids), Ok(()), "{ids:?}");
+    }
+}
+
 /// Writes a seed file and reads it.
 fn seed_from(content: impl AsRef<[u8]>, fingerprint: &str) -> Result<Zeroizing<Vec<u8>>, String> {
     static NUMBER: AtomicUsize = AtomicUsize::new(0);

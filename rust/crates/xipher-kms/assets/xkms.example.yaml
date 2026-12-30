@@ -19,9 +19,10 @@ seed_file: /run/xkms/seed
 # Routing only - does not affect key derivation.
 pubkey_path: /xpk/
 
-# OIDC identity providers keyed by a URL-safe ID (used in /xpk/{id}/… paths
-# and as part of HKDF key derivation). Each provider has its own claim mapping
-# - omit a claim field to disable that entity type for that provider.
+# OIDC identity providers keyed by an ID of letters, digits and hyphens (used
+# in /xpk/{id}/… paths and as part of HKDF key derivation). Each provider has
+# its own claim mapping - omit a claim field to disable that entity type for
+# that provider.
 # With a single provider the sign-in selector page is skipped entirely.
 providers:
   corp-sso:
