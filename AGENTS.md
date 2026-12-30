@@ -101,6 +101,10 @@ chart, and publishes the `xipher` crate. `XIPHER_VERSION` puts the version into 
 `.github/workflows/pages.yaml` deploys the resulting `xipher-web.zip` to Cloudflare Pages. A change
 under `web/` is not live until a release is tagged and Pages redeploys.
 
+The release on GitHub is a draft until all its files are there. If GitHub cancels a job, start only this job again with
+`gh run rerun --job <job-id>`, and the ones that depend on it follow. Never do that for a version that isn't the newest one:
+it would put the old version into Homebrew, the `latest` images, and the major tag.
+
 Do not commit generated build output (`dist/`, `web/build/`, `web/wasm/`, `rust/target/`).
 
 ### macOS files
