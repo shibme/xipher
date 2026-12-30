@@ -13,7 +13,8 @@ const RELOAD = "new EventSource('/~changes').onmessage = () => location.reload()
 const watched = !process.argv.includes('--still');
 
 const build = (): boolean => spawnSync(process.execPath, [join(root, 'build.ts'), folder], { stdio: 'inherit' }).status === 0;
-const withReload = (page: string): string => page.replace('</head>', '<script type="module" src="/~reload.js"></script>\n</head>');
+/** The page for Go has no scripts at all, and its policy forbids them. */
+const withReload = (page: string): string => (page.includes('script-src') ? page.replace('</head>', '<script type="module" src="/~reload.js"></script>\n</head>') : page);
 
 const open = new Set<ServerResponse>();
 createServer((request, response) => {

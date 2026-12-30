@@ -1,4 +1,5 @@
 import { html } from '../html.ts';
+import { icon, logo } from '../icons.ts';
 import { linksFrom, site } from '../site.ts';
 
 /**
@@ -22,7 +23,10 @@ export function goPage(styles: string): string {
 <link rel="stylesheet" href="${link(styles)}">
 </head>
 <body>
-<main class="task"><div class="task-step"><h1>Xipher for Go</h1><p>The source code is <a href="${site.github}">on GitHub</a>, and the reference is on <a href="https://pkg.go.dev/xipher.org/xipher">pkg.go.dev</a>.</p></div></main>
+<main class="task"><div class="task-card glass">
+<div class="route" aria-hidden="true"><b>${logo('go')}</b><i></i><b>${icon('code')}</b></div>
+<div class="task-step"><h1>Xipher for Go</h1><p>One moment, the source code is on GitHub. The reference is on pkg.go.dev.</p><div class="panel-actions"><a class="button large" href="https://pkg.go.dev/xipher.org/xipher">${icon('book')}Reference</a><a class="button primary large" href="${site.github}">${icon('code')}Source code</a></div></div>
+</div></main>
 </body>
 </html>
 `.value;

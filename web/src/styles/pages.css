@@ -12,7 +12,7 @@
 }
 .task-card {
   width: min(500px, 100%);
-  padding: 40px 34px 34px;
+  padding: 40px clamp(20px, 6vw, 34px) 34px;
   overflow: hidden;
   border-radius: 30px;
   text-align: center;
@@ -42,7 +42,7 @@
   margin-top: 26px;
 }
 .task-step .panel-actions .button {
-  flex: 1 1 140px;
+  flex: 1 1 120px;
 }
 .task-note {
   min-height: 1.5em;
@@ -70,13 +70,14 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: clamp(6px, 1.8vw, 8px);
   margin-top: 22px;
   color: var(--text);
-  font: 640 1.5rem/1 var(--mono);
+  /* On a phone, all of it is still in one row. */
+  font: 640 clamp(0.9rem, 4.7vw, 1.5rem) / 1 var(--mono);
 }
 .session-code span {
-  padding: 13px 11px;
+  padding: 0.54em 0.45em;
   border: 1px solid var(--line-strong);
   border-radius: 14px;
   background: var(--field);
