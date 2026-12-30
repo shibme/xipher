@@ -539,6 +539,16 @@ async fn a_sign_in_that_can_not_work_does_not_start() {
 }
 
 #[test]
+fn pkce_is_like_in_the_standard() {
+    // This is the example in appendix B of RFC 7636.
+    let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+    let expected =
+        "&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&";
+    let address = Authenticator::test_auth(test_provider()).auth_code_url("mine", verifier);
+    assert!(address.contains(expected), "{address}");
+}
+
+#[test]
 fn a_panic_does_not_lock_anybody_out() {
     let shared = std::sync::Mutex::new("still here");
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -624,6 +634,7 @@ providers:
     issuer_url: https://sso.example.com
     client_id: xkms
     redirect_uri: https://xkms.example.com/callback
+    use_pkce: false
     claims:
       user: email
     placeholders:
@@ -645,6 +656,7 @@ xipher_urls:
     assert_eq!(c.xipher_home_url, "https://xipher.org/app");
     assert_eq!(c.providers[0].placeholders.user, "teammate@example.com");
     assert!(c.providers[0].client_secret.env.is_empty());
+    assert!(!c.providers[0].uses_pkce());
     assert!(crate::config::origin_allowed(
         "https://xipher.org/callback",
         &c.allowed_callback_urls
@@ -689,7 +701,7 @@ xipher_urls: { default: https://xipher.org, allowed: }
     std::fs::remove_file(&path).unwrap();
     assert_eq!(c.pubkey_path, "/xpk/");
     assert_eq!(c.providers[0].client_id, "12345");
-    assert!(!c.providers[0].use_pkce && c.providers[0].scopes.is_empty());
+    assert!(c.providers[0].uses_pkce() && c.providers[0].scopes.is_empty());
     assert!(c.post_quantum && c.login.remember && !c.credential.seed);
 }
 

@@ -35,7 +35,10 @@ config:
   #
   # The client secret is pulled from a Kubernetes Secret via clientSecretRef;
   # the chart wires it into a per-provider env var automatically. Omit it for
-  # public/PKCE clients that have no secret.
+  # public clients that have no secret.
+  #
+  # use_pkce makes the code of a sign-in useless for whoever steals it. It is on by
+  # default. Only turn it off if the provider fails because of it.
   providers: {}
   # corp-sso:
   #   name: "Corporate SSO"
@@ -49,7 +52,7 @@ config:
   #     - profile
   #     - email
   #     - groups
-  #   use_pkce: false
+  #   use_pkce: true
   #   claims:
   #     user: email      # single-value claim
   #     group: groups    # array-value claim, one identity per element

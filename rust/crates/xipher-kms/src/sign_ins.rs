@@ -19,6 +19,9 @@ pub struct SignIn {
     pub state: String,
     /// Where the app waits for the key.
     pub xcb: String,
+    /// The secret of XKMS for this sign-in (PKCE). The provider only gives a token to whoever has started the sign-in, so
+    /// nobody else can do anything with the code from the address.
+    pub verifier: String,
 }
 
 pub struct SignIns {
@@ -72,6 +75,7 @@ mod tests {
             xpk: String::new(),
             state: state.into(),
             xcb: String::new(),
+            verifier: String::new(),
         }
     }
 

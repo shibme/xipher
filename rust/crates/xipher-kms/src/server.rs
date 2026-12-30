@@ -12,8 +12,8 @@ use crate::routes::{
     DOCS, DOCS_ASSET, FAVICON_ICO, FAVICON_SVG, HEALTH, LOGIN, OPENAPI, ROOT, public_key_route,
 };
 use crate::security::{
-    DEFAULT_CSP, allow_public_cors, clean_path_redirect, html_response, path_redirect, redirect,
-    response, text_error,
+    DEFAULT_CSP, allow_public_cors, clean_path_redirect, html_response, path_redirect,
+    random_token, redirect, response, text_error,
 };
 use crate::seed::{fingerprint, read_seed};
 use crate::sign_ins::{SignIn, SignIns};
@@ -27,6 +27,7 @@ use axum::routing::{get, post};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
+use std::io::Write;
 use std::sync::Arc;
 use xipher::PublicKey;
 use zeroize::Zeroizing;
@@ -356,6 +357,17 @@ fn encode_pairs(pairs: &[(&str, &str)]) -> String {
         .finish()
 }
 
+/// Tells an administrator why somebody couldn't sign in. A log that doesn't work must not get in the way.
+fn log_failure(auth: &Authenticator, reason: &str) {
+    let name = &auth.cfg.name;
+    // Some of it comes from outside, so it could have any length.
+    let reason: String = reason.chars().take(500).collect();
+    let _ = writeln!(
+        std::io::stderr(),
+        "A sign-in with {name:?} failed: {reason}"
+    );
+}
+
 /// Back to the app, without a key.
 fn decline(xcb: &str, state: &str) -> Response {
     let mut pairs = vec![("xe", "denied")];
@@ -484,16 +496,20 @@ async fn handle_login(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) -> 
     } else {
         return handle_login_selector(s, &xpk, &xst, &xcb).await;
     };
-    let id = match s.sign_ins.add(SignIn {
-        provider: provider_idx,
-        xpk,
-        state: xst,
-        xcb,
-    }) {
-        Ok(id) => id,
-        Err(_) => return text_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
-    };
-    redirect(&s.auths[provider_idx].auth_code_url(&id))
+    let started = random_token(32).and_then(|verifier| {
+        let sign_in = SignIn {
+            provider: provider_idx,
+            xpk,
+            state: xst,
+            xcb,
+            verifier: verifier.clone(),
+        };
+        Ok((s.sign_ins.add(sign_in)?, verifier))
+    });
+    match started {
+        Ok((id, verifier)) => redirect(&s.auths[provider_idx].auth_code_url(&id, &verifier)),
+        Err(_) => text_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
+    }
 }
 
 async fn handle_login_selector(s: Arc<Server>, xpk: &str, xst: &str, xcb: &str) -> Response {
@@ -521,23 +537,31 @@ async fn handle_callback(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) 
     let q = query_map(raw.as_deref());
     let code = q.get("code").cloned().unwrap_or_default();
     let state_id = q.get(QUERY_STATE).cloned().unwrap_or_default();
-    if code.is_empty() || state_id.is_empty() {
+    let error = q.get("error").filter(|_| code.is_empty());
+    if state_id.is_empty() || (code.is_empty() && error.is_none()) {
         return text_error(StatusCode::BAD_REQUEST, "missing code or state");
     }
     let Some(sign_in) = s.sign_ins.take(&state_id) else {
         return text_error(StatusCode::BAD_REQUEST, "invalid or expired state");
     };
     let auth = &s.auths[sign_in.provider];
-    let raw_id_token = match auth.exchange_code(&code).await {
+    if let Some(error) = error {
+        let more = q.get("error_description").map_or("?", |text| text);
+        log_failure(auth, &format!("{:?}", [error, more]));
+        return text_error(StatusCode::BAD_REQUEST, "missing code or state");
+    }
+    let raw_id_token = match auth.exchange_code(&code, &sign_in.verifier).await {
         Ok(t) => t,
         Err(e) => {
+            log_failure(auth, &e);
             if e.contains("no id_token") {
                 return text_error(StatusCode::BAD_GATEWAY, "no id_token in token response");
             }
             return text_error(StatusCode::BAD_GATEWAY, "code exchange failed");
         }
     };
-    if auth.verify(&raw_id_token).await.is_err() {
+    if let Err(e) = auth.verify(&raw_id_token).await {
+        log_failure(auth, &e);
         return text_error(StatusCode::UNAUTHORIZED, "invalid id_token");
     }
     let new_id = match s.sign_ins.add(sign_in) {

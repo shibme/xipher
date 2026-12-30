@@ -1,11 +1,14 @@
 use crate::config::OIDCProviderConfig;
 use crate::credential::{ENTITY_GROUP, ENTITY_SERVICE, ENTITY_USER};
 use crate::security::lock;
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jsonwebtoken::dangerous::insecure_decode_claims;
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{Algorithm, AlgorithmFamily, DecodingKey, Validation, decode, decode_header};
 use serde::Deserialize;
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -59,6 +62,14 @@ fn explain(error: reqwest::Error) -> String {
         cause = error.source();
     }
     words
+}
+
+/// Why the provider has refused a request. It says so in JSON, see section 5.2 of RFC 6749.
+async fn refusal(response: reqwest::Response) -> String {
+    let status = response.status();
+    let body: Value = response.json().await.unwrap_or_default();
+    let words = ["error", "error_description"].map(|name| body[name].as_str().unwrap_or("?"));
+    format!("{status} {words:?}")
 }
 
 impl Authenticator {
@@ -165,7 +176,7 @@ impl Authenticator {
         Self::from_discovery(cfg, disc, String::new(), reqwest::Client::new())
     }
 
-    pub fn auth_code_url(&self, state: &str) -> String {
+    pub fn auth_code_url(&self, state: &str, verifier: &str) -> String {
         let mut params: Vec<(&str, String)> = vec![
             ("client_id", self.cfg.client_id.clone()),
             ("redirect_uri", self.cfg.redirect_uri.clone()),
@@ -173,6 +184,11 @@ impl Authenticator {
             ("scope", self.scopes.join(" ")),
             ("state", state.to_string()),
         ];
+        if self.cfg.uses_pkce() {
+            let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier));
+            params.push(("code_challenge", challenge));
+            params.push(("code_challenge_method", "S256".into()));
+        }
         params.sort_by(|a, b| a.0.cmp(b.0));
         let query = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(params)
@@ -184,20 +200,25 @@ impl Authenticator {
         }
     }
 
-    pub async fn exchange_code(&self, code: &str) -> Result<String, String> {
+    pub async fn exchange_code(&self, code: &str, verifier: &str) -> Result<String, String> {
         // According to the standard, the client secret belongs into the header. But some providers only take it from the
         // form, and there is no reliable way to know.
         let in_header =
             !self.client_secret.is_empty() && !self.wants_secret_in_form.load(Ordering::Relaxed);
-        let mut resp = self.request_token(code, in_header).await?;
+        let mut resp = self.request_token(code, verifier, in_header).await?;
         if in_header && resp.status().is_client_error() {
-            resp = self.request_token(code, false).await?;
-            if resp.status().is_success() {
-                self.wants_secret_in_form.store(true, Ordering::Relaxed);
+            let first = refusal(resp).await;
+            resp = self.request_token(code, verifier, false).await?;
+            if !resp.status().is_success() {
+                let second = refusal(resp).await;
+                return Err(format!(
+                    "token exchange: {first}, and with the client secret in the form: {second}"
+                ));
             }
+            self.wants_secret_in_form.store(true, Ordering::Relaxed);
         }
         if !resp.status().is_success() {
-            return Err(format!("token exchange: status {}", resp.status()));
+            return Err(format!("token exchange: {}", refusal(resp).await));
         }
         let body: Value = resp
             .json()
@@ -212,6 +233,7 @@ impl Authenticator {
     async fn request_token(
         &self,
         code: &str,
+        verifier: &str,
         secret_in_header: bool,
     ) -> Result<reqwest::Response, String> {
         let mut request = self.http.post(&self.token_endpoint);
@@ -220,6 +242,9 @@ impl Authenticator {
             ("code", code),
             ("redirect_uri", &self.cfg.redirect_uri),
         ];
+        if self.cfg.uses_pkce() {
+            form.push(("code_verifier", verifier));
+        }
         if secret_in_header {
             let encode = |text: &str| -> String {
                 url::form_urlencoded::byte_serialize(text.as_bytes()).collect()

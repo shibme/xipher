@@ -4,6 +4,7 @@ use crate::Server;
 use crate::config::{
     AuthHeader, ClaimsConfig, Config, CredentialConfig, OIDCProviderConfig, SecretSource,
 };
+use crate::oidc::Authenticator;
 use aws_lc_rs::rsa::{KeyPair, KeySize};
 use aws_lc_rs::signature::{KeyPair as _, RSA_PKCS1_SHA256};
 use axum::Json;
@@ -15,7 +16,8 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
@@ -166,13 +168,19 @@ async fn token(
     State(idp): State<Arc<Idp>>,
     headers: HeaderMap,
     form: String,
-) -> Result<Json<Value>, StatusCode> {
+) -> (StatusCode, Json<Value>) {
     let is_in_form = form.contains("client_secret=");
+    let is_wrong = form.contains("code=wrong");
     idp.requests.lock().unwrap().push((headers, form));
+    let refuse = |status, error| (status, Json(json!({ "error": error })));
     if idp.is_picky && !is_in_form {
-        return Err(StatusCode::UNAUTHORIZED);
+        return refuse(StatusCode::UNAUTHORIZED, "invalid_client");
     }
-    Ok(Json(json!({ "id_token": *idp.token.lock().unwrap() })))
+    if is_wrong {
+        return refuse(StatusCode::BAD_REQUEST, "invalid_grant");
+    }
+    let token = json!({ "id_token": *idp.token.lock().unwrap() });
+    (StatusCode::OK, Json(token))
 }
 
 fn encode(data: impl AsRef<[u8]>) -> String {
@@ -200,11 +208,15 @@ async fn send(xkms: &axum::Router, method: &str, path: &str, token: &str) -> (u1
     (status, location, String::from_utf8(body.to_vec()).unwrap())
 }
 
-fn fragment(address: &str) -> HashMap<String, String> {
-    let (_, fragment) = address.split_once('#').unwrap();
-    url::form_urlencoded::parse(fragment.as_bytes())
+fn read_form(text: &str) -> HashMap<String, String> {
+    url::form_urlencoded::parse(text.as_bytes())
         .into_owned()
         .collect()
+}
+
+fn fragment(address: &str) -> HashMap<String, String> {
+    let (_, fragment) = address.split_once('#').unwrap();
+    read_form(fragment)
 }
 
 #[tokio::test]
@@ -317,10 +329,28 @@ async fn nobody_waits_for_another_provider() {
 }
 
 #[tokio::test]
-async fn a_person_signs_in_with_a_browser() {
-    for is_picky in [false, true] {
+async fn a_failure_has_a_reason() {
+    for (is_picky, first) in [(false, "invalid_grant"), (true, "invalid_client")] {
         let idp = Idp::start(is_picky).await;
-        let xkms = start_xkms(vec![idp.config("corp")]).await;
+        let auth = Authenticator::new(idp.config("corp")).await.unwrap();
+        let error = auth.exchange_code("wrong", "").await.unwrap_err();
+        let (header, form) = error.split_once("in the form").unwrap();
+        assert!(
+            header.contains(first) && form.contains("invalid_grant"),
+            "{error}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_person_signs_in_with_a_browser() {
+    for (is_picky, use_pkce) in [(false, None), (true, Some(true)), (false, Some(false))] {
+        let idp = Idp::start(is_picky).await;
+        let mut provider = idp.config("corp");
+        provider.use_pkce = use_pkce;
+        let has_pkce = use_pkce != Some(false);
+        let xkms = start_xkms(vec![provider]).await;
+        let mut verifiers = HashSet::new();
         let secret_key = SecretKey::new().unwrap();
         let public_key = secret_key
             .public_key(false)
@@ -334,15 +364,13 @@ async fn a_person_signs_in_with_a_browser() {
                 format!("/login?xpk={public_key}&state=mine&xcb=https%3A%2F%2Fxipher.org%2F");
             let (status, location, _) = send(&xkms, "GET", &login, "").await;
             assert_eq!(status, 302);
-            let provider = url::Url::parse(&location).unwrap();
-            assert!(location.starts_with(&format!("{}/authorize?", idp.issuer)));
-            let (_, state) = provider
-                .query_pairs()
-                .find(|(name, _)| name == "state")
-                .unwrap();
+            let (provider, asked) = location.split_once('?').unwrap();
+            assert_eq!(provider, format!("{}/authorize", idp.issuer));
+            let asked = read_form(asked);
+            assert_eq!(asked.contains_key("code_challenge"), has_pkce);
 
             // The browser comes back from the identity provider.
-            let callback = format!("/callback?code=a%26b&state={state}");
+            let callback = format!("/callback?code=a%26b&state={}", asked["state"]);
             let (status, location, body) = send(&xkms, "GET", &callback, "").await;
             assert_eq!(status, 302, "{body}");
             assert_eq!(send(&xkms, "GET", &callback, "").await.0, 400, "only once");
@@ -372,9 +400,17 @@ async fn a_person_signs_in_with_a_browser() {
                 (true, _) => assert_eq!(ways, [false]),
             }
             for (_, form) in &requests {
-                assert!(
-                    form.contains("code=a%26b") && form.contains("grant_type=authorization_code")
-                );
+                let form = read_form(form);
+                assert_eq!(form["code"], "a&b");
+                assert_eq!(form["grant_type"], "authorization_code");
+                assert_eq!(form.contains_key("code_verifier"), has_pkce);
+            }
+            // Only whoever has started the sign-in knows the secret for the code, and it is another one each time.
+            if has_pkce {
+                let verifier = read_form(&requests[0].1)["code_verifier"].clone();
+                assert_eq!(asked["code_challenge_method"], "S256");
+                assert_eq!(asked["code_challenge"], encode(Sha256::digest(&verifier)));
+                assert!(verifiers.insert(verifier));
             }
         }
     }

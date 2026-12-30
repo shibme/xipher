@@ -38,7 +38,9 @@ providers:
       - profile
       - email
       - groups
-    # use_pkce: true
+    # Makes the code of a sign-in useless for whoever steals it. This is the default.
+    # Only turn it off if the provider fails because of it.
+    use_pkce: true
     claims:
       user: email      # single value
       group: groups    # array value -> one identity per group member

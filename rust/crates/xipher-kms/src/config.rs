@@ -78,11 +78,18 @@ pub struct OIDCProviderConfig {
     #[serde(default, deserialize_with = "or_default")]
     pub scopes: Vec<String>,
     #[serde(default, deserialize_with = "or_default")]
-    pub use_pkce: bool,
+    pub use_pkce: Option<bool>,
     #[serde(default, deserialize_with = "or_default")]
     pub claims: ClaimsConfig,
     #[serde(default, deserialize_with = "or_default")]
     pub placeholders: PlaceholdersConfig,
+}
+
+impl OIDCProviderConfig {
+    /// Only providers that fail because of PKCE have to go without it. All others at least ignore it.
+    pub fn uses_pkce(&self) -> bool {
+        self.use_pkce.unwrap_or(true)
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

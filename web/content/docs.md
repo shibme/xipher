@@ -760,7 +760,9 @@ providers:
       # file: /run/secrets/oidc_secret  # from a file that is deleted afterwards
     redirect_uri: "https://xkms.example.com/callback"
     scopes: [openid, profile, email, groups]
-    use_pkce: false
+    # Makes the code of a sign-in useless for whoever steals it. This is the
+    # default. Only turn it off if your provider fails because of it.
+    use_pkce: true
     # Which claim says who somebody is. Leave one out to turn that kind off.
     claims:
       user: email      # one value  → one user
@@ -946,6 +948,8 @@ If the start fails, for example because an identity provider doesn't answer, the
 - **Services, with a token.** A service sends its OpenID Connect token in a header (`Authorization: Bearer …`). XKMS checks it against each identity provider and takes the first one that fits. No browser is involved.
 
 A token has to be signed, still valid, and made for the `client_id` in the configuration. XKMS can check signatures with RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384 and EdDSA. RSA keys need at least 2048 bits.
+
+For a sign-in in the browser, XKMS uses PKCE (RFC 7636). The code that the identity provider sends back is then useless for everybody who doesn't have a one-time secret from XKMS. Providers that don't know PKCE ignore it. If yours refuses the sign-in because of it, set `use_pkce: false`. The log of XKMS says why a sign-in has failed.
 
 Both use the same endpoints. If the request has a `state`, XKMS seals the key and sends the browser back. Otherwise it answers with JSON.
 
