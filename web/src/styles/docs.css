@@ -362,7 +362,8 @@
 }
 .part-head h2 {
   scroll-margin-top: calc(var(--top) + 96px);
-  font-size: clamp(2rem, 1.4rem + 2vw, 2.95rem);
+  /* The longest one is a single word, and it has to fit on the smallest phone. */
+  font-size: clamp(min(2rem, 8.6vw), 1.4rem + 2vw, 2.95rem);
   font-stretch: 116%;
   letter-spacing: -0.038em;
   line-height: 1.05;

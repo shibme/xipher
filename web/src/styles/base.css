@@ -834,6 +834,19 @@ kbd {
     display: none;
   }
 }
+@media (max-width: 380px) {
+  .top-inner {
+    gap: 4px;
+  }
+  .top nav a {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 340px) {
+  .top .brand span {
+    display: none;
+  }
+}
 @media (forced-colors: active) {
   .button.primary {
     border-color: ButtonText;
