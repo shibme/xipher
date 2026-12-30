@@ -3,7 +3,7 @@ import { all, calm, glide, one, replay } from '../src/client/dom.ts';
 import { scramble, settle } from '../src/client/scramble.ts';
 import { iconMarkup } from '../src/client/symbols.ts';
 import { closeDialog, onLeave, openDialog } from './dialogs.ts';
-import { initials, keyState, kindOfKey, providerHost, refreshIdentity } from './identity.ts';
+import { initials, isGroup, keyState, kindOfKey, ownerName, providerHost, refreshIdentity } from './identity.ts';
 import { showToast } from './toast.ts';
 
 type PageName = 'profile' | 'choose' | 'passkey' | 'password' | 'secret';
@@ -318,14 +318,14 @@ function inWords(milliseconds: number): string {
 async function showProfile(): Promise<void> {
   const identity = getIdentity();
   const name = field('#my-name');
-  name.value = identity.name;
+  name.value = ownerName(identity);
   name.readOnly = identity.nameLocked;
   name.placeholder = identity.nameLocked ? 'No name' : 'Add your name';
   one('.person-edit', dialog).hidden = identity.nameLocked;
   one('[data-name-hint]', dialog).textContent = identity.nameLocked ? `The name comes from ${providerHost(identity.provider)}. Whoever opens your link sees it.` : 'Whoever opens your link sees this name. It is part of the link.';
   const id = one('[data-my-id]', dialog);
   id.hidden = !identity.id;
-  id.textContent = identity.id ? `${{ user: 'User', group: 'Group', service: 'Service' }[identity.id.type] ?? 'ID'}: ${identity.id.value}` : '';
+  id.textContent = isGroup(identity) ? 'Everybody in this group has this key.' : identity.id ? `${{ user: 'User', service: 'Service' }[identity.id.type] ?? 'ID'}: ${identity.id.value}` : '';
   one('[data-my-kind]', dialog).textContent = kindOfKey(identity);
   paintBadges();
 
@@ -339,10 +339,10 @@ async function showProfile(): Promise<void> {
 
 /** The letters of the name, wherever they stand for the person. */
 export function paintBadges(): void {
-  const letters = initials(getIdentity().name);
+  const letters = isGroup() ? '' : initials(getIdentity().name);
   for (const badge of all('[data-badge]')) {
     if (letters) badge.textContent = letters;
-    else badge.innerHTML = iconMarkup('person');
+    else badge.innerHTML = iconMarkup(isGroup() ? 'people' : 'person');
   }
 }
 

@@ -653,8 +653,10 @@ async function completeProviderReturn(ret) {
     if (typeof refreshIdentity === "function") {
         await refreshIdentity();
     }
+    // Everybody in a group has its key, so that is not the key of the person who has signed in.
+    const owner = delivered.type === "group" && delivered.id ? delivered.id : delivered.name;
     showToast(
-        delivered.name ? `You're now signed in as ${delivered.name}.` : "Your key from the provider is now active.",
+        owner ? `You're now signed in as ${owner}.` : "Your key from the provider is now active.",
         "success"
     );
     return true;

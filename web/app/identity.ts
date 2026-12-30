@@ -13,6 +13,16 @@ export async function refreshIdentity(): Promise<void> {
   document.dispatchEvent(new Event('xipher-key'));
 }
 
+export const isGroup = ({ id } = getIdentity()): boolean => id?.type === 'group';
+
+/**
+ * Whose key it is. With the key of a group, a provider may send the name of the person who has signed in. A link with
+ * that name would promise too much, because everybody in the group can read the answers.
+ */
+export function ownerName(identity = getIdentity()): string {
+  return (isGroup(identity) && identity.id?.value) || identity.name.trim();
+}
+
 /** Up to two letters for a name, such as AE for Alice Example. */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -49,6 +59,6 @@ async function knownPublicKey(): Promise<string | undefined> {
  */
 export async function ownLink(): Promise<string | undefined> {
   const key = await knownPublicKey();
-  const name = getIdentity().name.trim();
+  const name = ownerName();
   return key && `${here()}${name && `?xn=${encodeURIComponent(name)}`}#${key}`;
 }

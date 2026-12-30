@@ -1,7 +1,7 @@
 import { confirmOn } from '../src/client/copy.ts';
 import { calm, glide, one, watchView } from '../src/client/dom.ts';
 import { randomLetter, randomLetters, scramble, settle } from '../src/client/scramble.ts';
-import { keyState, ownLink } from './identity.ts';
+import { keyState, ownerName, ownLink } from './identity.ts';
 import { ensureKey, paintBadges } from './keys.ts';
 import { showToast } from './toast.ts';
 
@@ -54,9 +54,8 @@ async function render(): Promise<void> {
   }
   shown = link ?? '';
   quantum.checked = isQuantumSafe();
-  const { name } = getIdentity();
   me.hidden = state === 'none';
-  one('[data-me]').textContent = name || 'Your key';
+  one('[data-me]').textContent = ownerName() || 'Your key';
   paintBadges();
 }
 document.addEventListener('xipher-key', () => void render());
