@@ -2,17 +2,25 @@ use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use base64::Engine;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub const DEFAULT_CSP: &str = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 
-pub fn nonce_b64() -> Result<String, String> {
-    let mut b = [0u8; 16];
-    getrandom_fill(&mut b)?;
-    Ok(base64::engine::general_purpose::STANDARD.encode(b))
+/// Locks it, even if something went wrong while somebody else had it. One bad request must not stop all others.
+pub fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn getrandom_fill(b: &mut [u8]) -> Result<(), String> {
-    getrandom::fill(b).map_err(|e| e.to_string())
+pub fn random_token(length: usize) -> Result<String, String> {
+    let mut bytes = vec![0u8; length];
+    getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
+    Ok(hex::encode(bytes))
+}
+
+pub fn nonce_b64() -> Result<String, String> {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).map_err(|e| e.to_string())?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(b))
 }
 
 pub fn script_safe_json(b: &[u8]) -> String {
@@ -75,8 +83,23 @@ pub fn html_escape(s: &str) -> String {
     out
 }
 
+/// Writes everything as `%XX` that can't be in a header. A backslash could be, but browsers take it for a slash, and then
+/// `/\example.com` is another website.
+fn encode_address(address: &str) -> String {
+    let mut encoded = String::with_capacity(address.len());
+    for byte in address.bytes() {
+        if byte.is_ascii_graphic() && byte != b'\\' {
+            encoded.push(byte.into());
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
 fn redirect_with_status(status: StatusCode, reason: &str, location: &str) -> Response {
-    let body = format!("<a href=\"{}\">{reason}</a>.\n\n", html_escape(location));
+    let location = encode_address(location);
+    let body = format!("<a href=\"{}\">{reason}</a>.\n\n", html_escape(&location));
     Response::builder()
         .status(status)
         .header(header::LOCATION, location)

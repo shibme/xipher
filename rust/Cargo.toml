@@ -59,13 +59,11 @@ debug-assertions = false
 overflow-checks = false
 incremental = false
 
-# Distribution profile for CLI and WASM builds: panic=abort removes unwind
-# tables and panic landing pads. The C ABI crate keeps the unwind-capable
-# release profile so catch_unwind remains sound at the FFI boundary.
+# For the command line, and with it for XKMS. Without panic = "abort", it is
+# 1 MB larger. But with it, one bad request could stop XKMS for everybody.
 [profile.dist]
 inherits = "release"
 opt-level = "s"
-panic = "abort"
 
 # WASM keeps the target_features custom section until wasm-bindgen/wasm-opt run.
 [profile.wasm]

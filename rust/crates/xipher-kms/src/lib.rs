@@ -8,6 +8,7 @@ pub(crate) mod routes;
 pub mod security;
 pub mod seed;
 pub mod server;
+mod sign_ins;
 
 pub use config::{Config, OIDCProviderConfig};
 pub use server::{Server, run};

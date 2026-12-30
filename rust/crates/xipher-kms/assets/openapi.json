@@ -194,7 +194,8 @@
         "responses": {
           "200": { "description": "Provider selector page (multiple providers).", "content": { "text/html": { "schema": { "type": "string" } } } },
           "302": { "description": "Redirect to the identity provider." },
-          "400": { "$ref": "#/components/responses/BadRequest" }
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "414": { "description": "The parameters have more than 8 KB." }
         }
       }
     },
@@ -354,7 +355,7 @@
       "CallbackURL": {
         "name": "xcb",
         "in": "query",
-        "required": false,
+        "required": true,
         "description": "Absolute Xipher app URL to redirect back to. Must match `xipher_urls` (scheme + host).",
         "schema": { "type": "string", "format": "uri" }
       },

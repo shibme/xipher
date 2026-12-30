@@ -1,5 +1,6 @@
 use crate::config::OIDCProviderConfig;
 use crate::credential::{ENTITY_GROUP, ENTITY_SERVICE, ENTITY_USER};
+use crate::security::lock;
 use jsonwebtoken::dangerous::insecure_decode_claims;
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{Algorithm, AlgorithmFamily, DecodingKey, Validation, decode, decode_header};
@@ -256,17 +257,14 @@ impl Authenticator {
     }
 
     async fn jwks(&self, force_refresh: bool) -> Result<JwkSet, String> {
-        if !force_refresh {
-            let guard = self.jwks.lock().unwrap();
-            if let Some((set, at)) = guard.as_ref()
-                && at.elapsed().as_secs() < 300
-            {
-                return Ok(set.clone());
-            }
+        if !force_refresh
+            && let Some((set, at)) = lock(&self.jwks).as_ref()
+            && at.elapsed().as_secs() < 300
+        {
+            return Ok(set.clone());
         }
         let set = self.fetch_jwks().await?;
-        let mut guard = self.jwks.lock().unwrap();
-        *guard = Some((set.clone(), Instant::now()));
+        *lock(&self.jwks) = Some((set.clone(), Instant::now()));
         Ok(set)
     }
 

@@ -121,7 +121,7 @@ fn explain(reason: &str) -> (&'static str, &'static str, &'static str) {
             "The sign-in didn’t work",
             "XKMS can’t use what the identity provider has sent. Start again in Xipher, and tell an administrator if that doesn’t help.",
         ),
-        "invalid xpk" | "unknown provider" => (
+        "invalid xpk" | "unknown provider" | "address too long" => (
             "warning",
             "This link doesn’t work",
             "Something in it is wrong. Go back to Xipher and start again.",

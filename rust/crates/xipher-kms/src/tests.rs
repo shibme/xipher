@@ -469,13 +469,92 @@ fn server_with_pages(auth_header: &str) -> axum::Router {
     Arc::new(Server::test_server(cfg, auths.into(), vec![1u8; 64])).router()
 }
 
+/// A public key that somebody could sign in with.
+fn public_key() -> String {
+    let key = xipher::SecretKey::new().unwrap().public_key(false).unwrap();
+    key.try_to_string().unwrap()
+}
+
+#[tokio::test]
+async fn no_address_is_too_strange() {
+    let app = server_with_pages("Authorization");
+    let open = async |address: &str| {
+        let request = Request::builder()
+            .uri(address)
+            .body(axum::body::Body::empty());
+        let response = app.clone().oneshot(request.unwrap()).await.unwrap();
+        let location = response.headers().get(header::LOCATION);
+        location.map_or(String::new(), |l| l.to_str().unwrap().into())
+    };
+    assert_eq!(open("//ü").await, "/%C3%BC");
+    assert_eq!(open("//\\evil.example.com").await, "/%5Cevil.example.com");
+    assert_eq!(open("/?a=ü").await, "/login?a=%C3%BC");
+
+    let key = public_key();
+    for (back, expected) in [
+        ("https://xipher.org/%C3%BC", "https://xipher.org/%C3%BC"),
+        (
+            "https://xipher.org/%0D%0Aset-cookie:%20a",
+            "https://xipher.org/set-cookie:%20a",
+        ),
+        // For a browser, this is a path of xipher.org, and it has to stay one.
+        (
+            "https://xipher.org%5C@evil.example.com",
+            "https://xipher.org/@evil.example.com",
+        ),
+    ] {
+        let login = format!("/login?xpk={key}&xcb={back}");
+        let expected = format!("{expected}#xe=denied");
+        assert_eq!(open(&format!("{login}&cancel=1")).await, expected);
+
+        let provider = open(&format!("{login}&provider=Corp")).await;
+        let (_, state) = provider.split_once("&state=").unwrap();
+        assert_eq!(open(&format!("/cancel?state={state}")).await, expected);
+    }
+}
+
+#[tokio::test]
+async fn a_sign_in_that_can_not_work_does_not_start() {
+    let app = server_with_pages("Authorization");
+    let (key, long) = (public_key(), "a".repeat(8 * 1024));
+    let back = "xcb=https://xipher.org&provider=Corp";
+    for (address, status, reason) in [
+        (format!("/login?{back}"), 400, "missing xpk or xcb"),
+        (format!("/login?xpk=XPK_A&{back}"), 400, "invalid xpk"),
+        (
+            format!("/login?xpk={key}&xcb=https://xipher.org.example.com"),
+            400,
+            "callback url not allowed",
+        ),
+        (
+            format!("/login?xpk={key}&{back}&state={long}"),
+            414,
+            "address too long",
+        ),
+    ] {
+        let (found, _, page) = browse(&app, &address).await;
+        assert_eq!(found, status, "{reason}");
+        assert!(page.contains(reason), "{reason} is not in {page}");
+    }
+}
+
+#[test]
+fn a_panic_does_not_lock_anybody_out() {
+    let shared = std::sync::Mutex::new("still here");
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = crate::security::lock(&shared);
+        panic!("this is a part of the test");
+    }));
+    assert!(result.is_err() && shared.is_poisoned());
+    assert_eq!(*crate::security::lock(&shared), "still here");
+}
+
 #[tokio::test]
 async fn pages_only_run_their_own_code() {
     let app = server_with_pages("Authorization");
-    let key = xipher::SecretKey::new().unwrap().public_key(false).unwrap();
     let login = format!(
         "/login?xpk={}&xcb=https://xipher.org&state=%3C/script%3E",
-        key.try_to_string().unwrap()
+        public_key()
     );
     let mut nonces = std::collections::HashSet::new();
     for (address, expected) in [

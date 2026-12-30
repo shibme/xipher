@@ -16,6 +16,7 @@ use crate::security::{
     response, text_error,
 };
 use crate::seed::{fingerprint, read_seed};
+use crate::sign_ins::{SignIn, SignIns};
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, RawQuery, State};
@@ -26,32 +27,24 @@ use axum::routing::{get, post};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
 use xipher::PublicKey;
 use zeroize::Zeroizing;
 
-pub const PROVIDER_STATE_TTL: Duration = Duration::from_secs(15 * 60);
+/// XKMS remembers what is in the address of a sign-in. Most proxies don't let longer ones through either.
+const MAX_LOGIN_LENGTH: usize = 8 * 1024;
 pub const QUERY_STATE: &str = "state";
 pub const PARAM_XPK: &str = "xpk";
 pub const PARAM_ST: &str = "state";
 pub const PARAM_XCB: &str = "xcb";
 pub const PARAM_PROVIDER: &str = "provider";
 
-pub struct ProviderState {
-    pub provider_idx: usize,
-    pub xpk: String,
-    pub state: String,
-    pub xcb: String,
-    pub expires: Instant,
-}
-
 pub struct Server {
     pub cfg: Config,
     pub auths: Vec<Authenticator>,
     seed: Zeroizing<Vec<u8>>,
     pub(crate) openapi: Vec<u8>,
-    states: Mutex<HashMap<String, ProviderState>>,
+    sign_ins: SignIns,
 }
 
 impl Server {
@@ -68,7 +61,7 @@ impl Server {
             auths,
             seed,
             openapi,
-            states: Mutex::new(HashMap::new()),
+            sign_ins: SignIns::default(),
         })
     }
 
@@ -84,7 +77,7 @@ impl Server {
             auths,
             seed: Zeroizing::new(seed),
             openapi,
-            states: Mutex::new(HashMap::new()),
+            sign_ins: SignIns::default(),
         }
     }
 
@@ -113,27 +106,16 @@ impl Server {
         ]
     }
 
-    fn put_state(&self, mut st: ProviderState) -> Result<String, String> {
-        let id = random_token(16)?;
-        st.expires = Instant::now() + PROVIDER_STATE_TTL;
-        let mut guard = self.states.lock().unwrap();
-        let now = Instant::now();
-        guard.retain(|_, v| v.expires > now);
-        guard.insert(id.clone(), st);
-        Ok(id)
-    }
-
-    fn take_state(&self, id: &str) -> Option<ProviderState> {
-        let mut guard = self.states.lock().unwrap();
-        let st = guard.remove(id)?;
-        if Instant::now() > st.expires {
-            return None;
-        }
-        Some(st)
-    }
-
     pub fn callback_allowed(&self, xcb: &str) -> bool {
         origin_allowed(xcb, &self.cfg.allowed_callback_urls)
+    }
+
+    /// Where the browser goes back to, if that is allowed. What it gets is exactly what was checked, so it can't read the
+    /// address in another way than XKMS does.
+    fn way_back(&self, xcb: &str) -> Option<String> {
+        let address = url::Url::parse(xcb).ok()?.to_string();
+        self.callback_allowed(&address)
+            .then(|| address.trim_end_matches('/').to_string())
     }
 
     fn auth_by_id(&self, id: &str) -> Option<&Authenticator> {
@@ -299,12 +281,6 @@ async fn security_headers(req: Request<Body>, next: Next) -> Response {
 
 use axum::http::HeaderName;
 
-fn random_token(n: usize) -> Result<String, String> {
-    let mut b = vec![0u8; n];
-    getrandom::fill(&mut b).map_err(|e| e.to_string())?;
-    Ok(hex::encode(b))
-}
-
 fn build_openapi_spec() -> Result<Vec<u8>, String> {
     let mut doc: Value = serde_json::from_slice(assets::OPENAPI_SPEC)
         .map_err(|e| format!("parsing embedded openapi contract: {e}"))?;
@@ -378,6 +354,15 @@ fn encode_pairs(pairs: &[(&str, &str)]) -> String {
     url::form_urlencoded::Serializer::new(String::new())
         .extend_pairs(sorted)
         .finish()
+}
+
+/// Back to the app, without a key.
+fn decline(xcb: &str, state: &str) -> Response {
+    let mut pairs = vec![("xe", "denied")];
+    if !state.is_empty() {
+        pairs.push((PARAM_ST, state));
+    }
+    redirect(&format!("{xcb}#{}", encode_pairs(&pairs)))
 }
 
 #[derive(Serialize)]
@@ -469,6 +454,9 @@ async fn handle_home(s: Arc<Server>) -> Response {
 }
 
 async fn handle_login(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) -> Response {
+    if raw.as_ref().is_some_and(|raw| raw.len() > MAX_LOGIN_LENGTH) {
+        return text_error(StatusCode::URI_TOO_LONG, "address too long");
+    }
     let q = query_map(raw.as_deref());
     let xpk = q.get(PARAM_XPK).cloned().unwrap_or_default();
     let xst = q.get(PARAM_ST).cloned().unwrap_or_default();
@@ -477,20 +465,14 @@ async fn handle_login(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) -> 
     if xpk.is_empty() || xcb.is_empty() {
         return text_error(StatusCode::BAD_REQUEST, "missing xpk or xcb");
     }
-    if !PublicKey::is_pub_key_str(&xpk) {
+    if PublicKey::parse_public_key_str(&xpk).is_err() {
         return text_error(StatusCode::BAD_REQUEST, "invalid xpk");
     }
-    if !s.callback_allowed(&xcb) {
+    let Some(xcb) = s.way_back(&xcb) else {
         return text_error(StatusCode::BAD_REQUEST, "callback url not allowed");
-    }
+    };
     if q.get("cancel").map(|v| !v.is_empty()).unwrap_or(false) {
-        let mut frag_pairs = vec![("xe", "denied")];
-        if !xst.is_empty() {
-            frag_pairs.push(("state", xst.as_str()));
-        }
-        let frag = encode_pairs(&frag_pairs);
-        let loc = format!("{}#{}", xcb.trim_end_matches('/'), frag);
-        return redirect(&loc);
+        return decline(&xcb, &xst);
     }
     let provider_idx = if !provider_name.is_empty() {
         match s.provider_index_by_name(&provider_name) {
@@ -502,12 +484,11 @@ async fn handle_login(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) -> 
     } else {
         return handle_login_selector(s, &xpk, &xst, &xcb).await;
     };
-    let id = match s.put_state(ProviderState {
-        provider_idx,
-        xpk: xpk.clone(),
+    let id = match s.sign_ins.add(SignIn {
+        provider: provider_idx,
+        xpk,
         state: xst,
-        xcb: xcb.clone(),
-        expires: Instant::now(),
+        xcb,
     }) {
         Ok(id) => id,
         Err(_) => return text_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
@@ -543,10 +524,10 @@ async fn handle_callback(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) 
     if code.is_empty() || state_id.is_empty() {
         return text_error(StatusCode::BAD_REQUEST, "missing code or state");
     }
-    let Some(st) = s.take_state(&state_id) else {
+    let Some(sign_in) = s.sign_ins.take(&state_id) else {
         return text_error(StatusCode::BAD_REQUEST, "invalid or expired state");
     };
-    let auth = &s.auths[st.provider_idx];
+    let auth = &s.auths[sign_in.provider];
     let raw_id_token = match auth.exchange_code(&code).await {
         Ok(t) => t,
         Err(e) => {
@@ -559,13 +540,7 @@ async fn handle_callback(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) 
     if auth.verify(&raw_id_token).await.is_err() {
         return text_error(StatusCode::UNAUTHORIZED, "invalid id_token");
     }
-    let new_id = match s.put_state(ProviderState {
-        provider_idx: st.provider_idx,
-        xpk: st.xpk,
-        state: st.state,
-        xcb: st.xcb,
-        expires: Instant::now(),
-    }) {
+    let new_id = match s.sign_ins.add(sign_in) {
         Ok(id) => id,
         Err(_) => return text_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
     };
@@ -726,14 +701,14 @@ fn resolve_entity_id(
 }
 
 fn respond_sealed(s: &Server, state_id: &str, cred: &Credential) -> Response {
-    let Some(st) = s.take_state(state_id) else {
+    let Some(sign_in) = s.sign_ins.take(state_id) else {
         return text_error(StatusCode::BAD_REQUEST, "invalid or expired state");
     };
     let payload = match serde_json::to_vec(cred) {
         Ok(p) => p,
         Err(_) => return text_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
     };
-    let pub_key = match PublicKey::parse_public_key_str(&st.xpk) {
+    let pub_key = match PublicKey::parse_public_key_str(&sign_in.xpk) {
         Ok(k) => k,
         Err(_) => return text_error(StatusCode::BAD_REQUEST, "invalid xpk"),
     };
@@ -743,11 +718,10 @@ fn respond_sealed(s: &Server, state_id: &str, cred: &Credential) -> Response {
     };
     let sealed_str = String::from_utf8_lossy(&sealed).to_string();
     let mut pairs = vec![("xck", sealed_str.as_str())];
-    if !st.state.is_empty() {
-        pairs.push(("state", st.state.as_str()));
+    if !sign_in.state.is_empty() {
+        pairs.push((PARAM_ST, sign_in.state.as_str()));
     }
-    let frag = encode_pairs(&pairs);
-    let redirect_url = format!("{}#{}", st.xcb.trim_end_matches('/'), frag);
+    let redirect_url = format!("{}#{}", sign_in.xcb, encode_pairs(&pairs));
     let mut body = serde_json::to_vec(&json!({ "redirect": redirect_url })).unwrap_or_default();
     body.push(b'\n');
     response(StatusCode::OK, Some("application/json"), body)
@@ -756,15 +730,10 @@ fn respond_sealed(s: &Server, state_id: &str, cred: &Credential) -> Response {
 async fn handle_cancel(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) -> Response {
     let q = query_map(raw.as_deref());
     let state_id = q.get(QUERY_STATE).cloned().unwrap_or_default();
-    let Some(st) = s.take_state(&state_id) else {
+    let Some(sign_in) = s.sign_ins.take(&state_id) else {
         return text_error(StatusCode::BAD_REQUEST, "invalid or expired state");
     };
-    let mut pairs = vec![("xe", "denied")];
-    if !st.state.is_empty() {
-        pairs.push(("state", st.state.as_str()));
-    }
-    let frag = encode_pairs(&pairs);
-    redirect(&format!("{}#{}", st.xcb.trim_end_matches('/'), frag))
+    decline(&sign_in.xcb, &sign_in.state)
 }
 
 async fn handle_public_key_preflight() -> Response {
