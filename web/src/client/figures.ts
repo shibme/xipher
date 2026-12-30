@@ -86,7 +86,7 @@ function seed(figure: HTMLElement): void {
     timers.forEach(clearTimeout);
     timers = [];
     settle(value, known);
-    figure.classList.remove('empty', 'filled');
+    figure.classList.remove('empty', 'filled', 'kept');
   }
 
   function run(): void {
@@ -100,16 +100,16 @@ function seed(figure: HTMLElement): void {
       replay(file, 'arrived');
     });
     later(1650, () => {
-      figure.classList.remove('filled');
+      figure.classList.replace('filled', 'kept');
       scramble(value, known, 700, hexLetter);
       replay(memory, 'arrived');
     });
-    if (left > 0)
-      later(4300, () => {
-        left--;
-        sources[(sources.findIndex((source) => source.checked) + 1) % sources.length]!.checked = true;
-        run();
-      });
+    later(4300, () => {
+      if (left <= 0) return rest();
+      left--;
+      sources[(sources.findIndex((source) => source.checked) + 1) % sources.length]!.checked = true;
+      run();
+    });
   }
 
   for (const source of sources) {

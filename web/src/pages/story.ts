@@ -1,43 +1,31 @@
 import { html, plain, raw, type Html } from '../html.ts';
 import { icon, logo, type IconName } from '../icons.ts';
-import { codeBlock, flatten, tabs, type Document, type Section } from '../markdown.ts';
+import { codeBlock, flatten, tabs, type Document } from '../markdown.ts';
 import { site, type Link } from '../site.ts';
+import { OWNERS } from '../widgets.ts';
+import { checkSamples, head, more, press, tile, tube, view, way } from './pieces.ts';
 
 /** None of this is real. It only has the right letters. */
 const LINK = 'xipher.org/#XPK_AAAAFYLBTLNO3Y73VIAFLABY3D2JRVGXF4KOANR3L6PTIACCHGI3N6QMW4UZX2KE';
 const SEALED = 'XCT_AEAQGNJ4ZAWIGFONJGSJIENSZRFSIQBJUGVE5M6UAFZHKZSWHE6WH7XTOBV2V5XNUXE2WHIJJGFSRFG';
 const MESSAGE = 'The code for the door is 4711.';
 
-const head = (title: Html, text: Html | string): Html => html`<header class="head" data-enter><h2>${title}</h2><p>${text}</p></header>`;
-
-const more = (label: string, address: string): Html => html`<a class="more" href="${address}">${label}${icon('arrow')}</a>`;
-
-/** A button in a picture. It says something else after somebody has pressed it. */
-const press = (symbol: IconName, before: string, after = before, tone = ''): Html =>
-  html`<span class="press${tone && ` ${tone} did`}" data-press data-before="${before}" data-after="${after}">${icon(symbol)}${icon('check')}<b>${tone ? after : before}</b></span>`;
-
-/** What travels between two places, for everybody to see. The text is there twice, so that it can go round without an end. */
-const tube = (text: string): Html => html`<div class="tube" aria-hidden="true"><div><p><span data-tube>${text}</span><span data-tube>${text}</span></p></div></div>`;
-
 const how = (): Html => {
-  const view = (title: string, content: Html): Html =>
-    html`<div class="window mini"><div class="window-bar"><i></i><i></i><i></i><span>${title}</span></div><div class="mini-body">${content}</div></div>`;
-  const way = (text: string, note: string): Html => html`<div class="how-way">${tube(text)}<small>${icon('eye')}<span>${note}</span></small></div>`;
   const step = (title: string, text: string, picture: Html): Html => html`<li><div class="how-picture" aria-hidden="true">${picture}</div>
 <div class="how-words"><i aria-hidden="true"></i><h3>${title}</h3><p>${text}</p></div></li>`;
-  return html`<section class="how" id="how" data-how data-spy>
+  return html`<section class="how scene" id="how" data-how data-spy>
 <div class="how-pin">
 ${head(html`Let others <em>read along.</em>`, 'A chat, a mail, a ticket: others can see whatever you send there. With Xipher, all they get to see is a public key and ciphertext.')}
 <ol class="how-steps">
 ${step(
     'You send your link',
     'It contains your public key. That can only encrypt things for you, and never decrypt them. So it may go anywhere.',
-    html`${view('Your browser', html`<strong>This is your link</strong><p class="mini-field cipher" data-how-link>${LINK}</p>${press('copy', 'Copy link', 'Copied')}`)}${way(LINK, 'Others see your public key')}`,
+    html`${view('Your browser', html`<strong>This is your link</strong><p class="mini-field cipher" data-how-link>${LINK}</p>${press('copy', 'Copy link', 'Copied')}`)}${way(LINK, 'eye', 'Others see your public key')}`,
   )}
 ${step(
     'They write',
     'They open the link, write a message and press Encrypt. Their own browser does the work, so they need no key, no app and no account.',
-    html`${view('Their browser', html`<strong>Write a secret</strong><p class="mini-field paper" data-how-write="${SEALED}">${MESSAGE}</p>${press('lock', 'Encrypt', 'Encrypted')}`)}${way(SEALED, 'Others see ciphertext')}`,
+    html`${view('Their browser', html`<strong>Write a secret</strong><p class="mini-field paper" data-how-write="${SEALED}">${MESSAGE}</p>${press('lock', 'Encrypt', 'Encrypted')}`)}${way(SEALED, 'eye', 'Others see ciphertext')}`,
   )}
 ${step(
     'Only you can read it',
@@ -74,20 +62,9 @@ const FORMS: Form[] = [
   { title: 'C', message: 'Hello, World!', language: 'c', encrypt: 'XipherEncryptData(public, "Hello, World!", &sealed, &sealed_len, &error, &error_len);', decrypt: 'XipherDecryptData(secret, sealed, &opened, &opened_len, &error, &error_len);' },
 ];
 
-/** Nobody remembers this page when the documentation changes. So every line has to be there as well. */
-function checkSamples(sections: Section[]): void {
-  const bare = (line: string): string => line.trim().replace(/^- /, '').replace(/^run: /, '');
-  const known = sections.flatMap(({ codes }) => codes.flatMap(({ text }) => text.split('\n').map(bare)));
-  for (const { language, encrypt, decrypt } of FORMS) {
-    for (const line of language ? `${encrypt}\n${decrypt}`.split('\n').map(bare) : []) {
-      if (!line.startsWith('# ') && !known.some((other) => other === line || other.startsWith(`${line} `))) throw new Error(`The documentation doesn’t know this line of the start page: ${line}`);
-    }
-  }
-}
-
 function everywhere(document: Document, link: Link): Html {
   const sections = flatten(document.parts);
-  checkSamples(sections);
+  checkSamples(sections, FORMS.flatMap(({ language, encrypt, decrypt }) => (language ? [encrypt, decrypt] : [])));
 
   const side = (name: 'encrypt' | 'decrypt', title: string, first: number): Html => {
     const isFirst = name === 'encrypt';
@@ -138,8 +115,6 @@ function fingerprint(): Html {
 }
 
 const features = (link: Link): Html => {
-  const tile = (kind: string, title: string, text: Html | string, picture: Html, next?: Html): Html =>
-    html`<article class="card spot tile ${kind}" data-tile="${kind}" data-enter><div class="tile-picture"${kind !== 'network' && raw(' aria-hidden="true"')}>${picture}</div><div class="tile-words"><h3>${title}</h3><p>${text}</p>${next && html`<p>${next}</p>`}</div></article>`;
   /** Pieces of a file, on three lanes. They all move to the right. */
   const lanes = (kind: string): Html => html`<svg class="belt-lanes ${kind}">${[12, 31, 50].map((y) => html`<line x1="-20" x2="110%" y1="${y}" y2="${y}"/>`)}</svg>`;
   return html`<section class="band" id="easy">
@@ -207,7 +182,7 @@ const organizations = (link: Link): Html => {
   const row = (symbol: IconName, name: string, kind: string, key: string): Html => html`<li><span class="badge">${icon(symbol)}</span><span><b>${name}</b><small>${kind}</small></span><code data-scramble="${key}">${key}</code></li>`;
   return html`<section class="band" id="organizations">
 <div class="company glass" data-tile="company" data-enter><div><h2>A key for everybody in your <em>organization.</em></h2><p>Xipher KMS runs on your own servers. People sign in the way they always do and get their key. You drop in one seed, and all keys are calculated from it, so there is no database that could leak.</p><div class="actions"><a class="button primary" href="${link('xkms/')}">For organizations${icon('arrow')}</a></div></div>
-<ul aria-hidden="true">${row('person', 'alice@example.com', 'Person', 'XPK_AAAAFYCGXH3T')}${row('people', 'platform', 'Group', 'XPK_AAAAEPRIQ7LK')}${row('gear', 'payments', 'Service', 'XPK_AAAAFPVI2MZD')}</ul></div>
+<ul aria-hidden="true">${OWNERS.map(([symbol, name, kind, key]) => row(symbol, name, kind, key))}</ul></div>
 </section>`;
 };
 

@@ -1,35 +1,9 @@
 /* What moves in the story below the app. Without this script, everything is there and keeps still. */
 import { all, calm, eachFrame, onceSeen, one, replay, slide, watchView } from '../src/client/dom.ts';
+import { between, playTile, pressAll, rise, travel } from '../src/client/moves.ts';
 import { randomLetters, scramble, settle } from '../src/client/scramble.ts';
 import { select } from '../src/client/tabs.ts';
 import { morph, rowsOf } from './morph.ts';
-
-const EASE = 'cubic-bezier(0.2, 0.75, 0.2, 1)';
-
-/** How far something is on its way from one value to another one: 0 before it, and 1 after it. */
-const between = (value: number, low: number, high: number): number => Math.min(1, Math.max(0, (value - low) / (high - low)));
-
-/** Things rise to their places as they come into view. Those that come at the same time follow each other. */
-function rise(items: HTMLElement[]): void {
-  if (calm.matches) return;
-  const observer = new IntersectionObserver(
-    (entries) => {
-      const seen = entries.filter(({ isIntersecting }) => isIntersecting);
-      seen.forEach(({ target }, index) => {
-        observer.unobserve(target);
-        target.classList.remove('waiting');
-        target.animate([{ opacity: 0, translate: '0 34px' }, { opacity: 1, translate: '0 0' }], { duration: 900, delay: index * 85, easing: EASE, fill: 'backwards' });
-      });
-    },
-    { rootMargin: '0px 0px -9% 0px' },
-  );
-  for (const item of items) {
-    // What is already there stays there.
-    if (item.getBoundingClientRect().top < innerHeight) continue;
-    item.classList.add('waiting');
-    observer.observe(item);
-  }
-}
 
 /** A field in a picture. Its text is typed, and it turns into another one. */
 function field(element: HTMLElement, from: string, to: string, turns: 'sealed' | 'opened'): { type: (part: number) => void; turn: (part: number) => void; measure: () => number } {
@@ -60,15 +34,6 @@ function field(element: HTMLElement, from: string, to: string, turns: 'sealed' |
       return Math.max(rows[0].length, rows[1].length);
     },
   };
-}
-
-function pressAll(buttons: HTMLElement[], done: boolean[]): void {
-  buttons.forEach((button, index) => {
-    if (button.classList.contains('did') === done[index]) return;
-    button.classList.toggle('did', done[index]);
-    one('b', button).textContent = (done[index] ? button.dataset.after : button.dataset.before)!;
-    if (done[index]) replay(button, 'pressed');
-  });
 }
 
 /** When each thing happens, from the start of the scene (0) to its end (1) */
@@ -108,12 +73,7 @@ function tellHow(section: HTMLElement): void {
       step.classList.toggle('now', now >= start && (now < end || index === steps.length - 1));
       step.classList.toggle('past', now >= end);
     });
-    [TIMES.first, TIMES.second].forEach(([start, end], index) => {
-      const part = between(now, start, end);
-      ways[index]!.style.setProperty('--fill', part.toFixed(4));
-      ways[index]!.style.setProperty('--front', part > 0 && part < 1 ? '1' : '0');
-      ways[index]!.style.setProperty('--seen', between(part, 0.45, 0.8).toFixed(3));
-    });
+    [TIMES.first, TIMES.second].forEach(([start, end], index) => travel(ways[index]!, between(now, start, end)));
     if (now < TIMES.sealed[0]) write.type(between(now, ...TIMES.typed));
     else write.turn(between(now, ...TIMES.sealed));
     if (now < TIMES.opened[0]) read.type(now >= TIMES.second[1] - 0.02 ? 1 : 0);
@@ -130,7 +90,7 @@ function tellHow(section: HTMLElement): void {
     frame = now === target ? 0 : requestAnimationFrame(tick);
   }
   const follow = (): void => {
-    if (frame || !section.classList.contains('live')) return;
+    if (frame || !section.classList.contains('telling')) return;
     before = performance.now();
     frame = requestAnimationFrame(tick);
   };
@@ -142,7 +102,7 @@ function tellHow(section: HTMLElement): void {
       () => {
         const start = performance.now() + 900;
         const draw = (time: number): void => {
-          if (section.classList.contains('live')) return;
+          if (section.classList.contains('telling')) return;
           const part = between(time, start, start + 1150);
           if (time >= start) turn(1 - (1 - part) ** 1.6);
           if (part < 1) requestAnimationFrame(draw);
@@ -157,7 +117,7 @@ function tellHow(section: HTMLElement): void {
   const roomy = matchMedia('(min-width: 1000px) and (min-height: 620px) and (prefers-reduced-motion: no-preference)');
   let isPlaying = false;
   function setUp(): void {
-    section.classList.toggle('live', roomy.matches);
+    section.classList.toggle('telling', roomy.matches);
     if (calm.matches) return;
     measure();
     if (roomy.matches) {
@@ -231,23 +191,6 @@ function pairUp(pair: HTMLElement): void {
     select(tabsOf(from)[next]!);
   });
   onceSeen(pair, () => setTimeout(send, 700), '0px 0px -40% 0px');
-}
-
-/** Pictures that show again what they do whenever somebody comes back to them */
-function playTile(tile: HTMLElement): void {
-  const texts = all('[data-scramble]', tile);
-  const play = (): void => {
-    replay(tile, 'play');
-    texts.forEach((text, index) => {
-      const final = text.dataset.scramble!;
-      if (calm.matches) return;
-      settle(text, final.replace(/[A-Z2-7]/g, () => randomLetters(1)));
-      setTimeout(() => scramble(text, final, 800), index * 160);
-    });
-  };
-  if (calm.matches) return;
-  onceSeen(tile, () => setTimeout(play, 260), '0px 0px -30% 0px');
-  if (matchMedia('(hover: hover)').matches) tile.addEventListener('pointerenter', play);
 }
 
 /** Two buttons break the two methods. The message only becomes readable if both of them are broken. */

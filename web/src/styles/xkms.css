@@ -1,0 +1,489 @@
+/* The page for organizations */
+[data-page='xkms'] .cover {
+  padding-bottom: 0;
+  border: 0;
+}
+.passage {
+  max-width: 1240px;
+  margin: clamp(44px, 5.4vw, 72px) auto 0;
+}
+.passage .how-words p {
+  text-wrap: pretty;
+}
+.passage .window {
+  container: place / inline-size;
+}
+/* Fields of a form */
+.mini-line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--field);
+  font-size: 0.88rem;
+}
+.mini-line .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--faint);
+}
+.mini-line [data-dots] {
+  letter-spacing: 0.12em;
+}
+/* The token is signed, but everybody could read it. */
+.how-way.plain .tube p {
+  color: var(--soft);
+}
+/* Whose key it should be. These really work. */
+.who {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+}
+.who input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.who label {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 6px 12px 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--field);
+  cursor: pointer;
+  transition:
+    border-color 0.3s,
+    background 0.3s;
+}
+.who label > span + span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+.who b {
+  overflow: hidden;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who small {
+  color: var(--faint);
+  font-size: 0.76rem;
+}
+.who-icon {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--wash);
+  color: var(--blue);
+  transition: color 0.3s;
+}
+/* Colors that run into each other can't fade, but what they fill can. */
+.who-icon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(135deg, var(--button-a), var(--button-b));
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.who-icon .icon {
+  width: 18px;
+  height: 18px;
+}
+.who label > .icon {
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  color: var(--blue);
+  opacity: 0;
+  scale: 0.5;
+  transition:
+    opacity 0.2s,
+    scale 0.45s var(--spring);
+}
+.passage:not(.choosing) .who :checked + label {
+  border-color: color-mix(in srgb, var(--blue) 50%, transparent);
+  background: var(--wash);
+  .who-icon {
+    color: var(--button-text);
+  }
+  .who-icon::before {
+    opacity: 1;
+  }
+  > .icon {
+    opacity: 1;
+    scale: 1;
+  }
+}
+.who :focus-visible + label {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .who label:hover {
+    border-color: color-mix(in srgb, var(--blue) 40%, transparent);
+  }
+}
+@container place (max-width: 270px) {
+  .who label {
+    gap: 8px;
+    padding-right: 8px;
+  }
+  .who-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .who b {
+    font-size: 0.8rem;
+    font-stretch: 82%;
+  }
+}
+.owner {
+  min-height: 34px;
+}
+.owner > span {
+  align-items: center;
+  gap: 11px;
+}
+.owner .badge {
+  width: 34px;
+  height: 34px;
+}
+.passage [data-identity] {
+  display: none;
+}
+/* The script lets the old one stay until the new key arrives. */
+.passage:is([data-shown='1'], :not([data-shown]):has(#identity-1:checked)) [data-identity='1'],
+.passage:is([data-shown='2'], :not([data-shown]):has(#identity-2:checked)) [data-identity='2'],
+.passage:is([data-shown='3'], :not([data-shown]):has(#identity-3:checked)) [data-identity='3'] {
+  display: flex;
+}
+/* Before the script comes, this is how it starts. */
+@media (prefers-reduced-motion: no-preference) {
+  .js .passage.telling {
+    --fill: 0;
+    --seen: 0;
+    --done: 0;
+  }
+  .passage li:last-child :is(.owner, .mini-field span, .press) {
+    transition: opacity 0.3s;
+  }
+  .js .telling li:last-child:not(.now, .past) :is(.owner, .mini-field span, .press) {
+    opacity: 0;
+  }
+}
+
+/* The tiles of this page */
+/* What is in these two depends on how wide they are. */
+.tile:is(.team, .again) .tile-picture {
+  container: picture / inline-size;
+}
+.team .tile-picture {
+  place-content: center stretch;
+  justify-items: center;
+  gap: 0;
+  padding-bottom: 22px;
+  overflow: visible;
+}
+.team .tile-picture > * {
+  --gap: 12px;
+}
+.tile.team .chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  /* The wires start in its middle. */
+  translate: none;
+}
+.tile .team-readers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+  width: 100%;
+}
+.team-readers li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 14px 13px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--window);
+  box-shadow: var(--lift);
+}
+.team-readers b {
+  font-size: 0.93rem;
+  font-weight: 620;
+}
+/* As long as it is ciphertext, there are no spaces in it. The lines have their room from the start, so nothing jumps. */
+.team-text {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--open);
+  font: 560 0.76rem/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+@container picture (max-width: 660px) {
+  .team-text {
+    min-height: 2lh;
+  }
+}
+@container picture (max-width: 440px) {
+  .team .tile-picture > * {
+    --gap: 6px;
+  }
+  .team-readers li {
+    padding: 10px 9px;
+    border-radius: 13px;
+  }
+  .team-text {
+    min-height: 3lh;
+    font-size: 0.68rem;
+  }
+}
+@container picture (max-width: 300px) {
+  .team-readers .badge {
+    display: none;
+  }
+  .team-readers b {
+    grid-column: 1 / -1;
+  }
+  .team-text {
+    min-height: 4lh;
+  }
+}
+.tile .chip.open {
+  color: var(--open);
+}
+.chip.open .icon {
+  color: var(--open);
+}
+.tile .chip.refused {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.chip.refused .icon {
+  color: var(--red);
+}
+.devices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+.again .tile-picture {
+  place-content: center stretch;
+}
+.devices li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  text-align: center;
+}
+.devices li + li::before {
+  content: '=';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  color: var(--faint);
+  font: 600 1.3rem/1 var(--mono);
+  translate: -50% -50%;
+}
+.devices .icon {
+  width: 58px;
+  height: 58px;
+  margin-bottom: 8px;
+  color: var(--blue);
+  stroke-width: 1.1;
+}
+.devices b {
+  font-size: 0.95rem;
+  font-weight: 620;
+}
+.devices code {
+  color: var(--cipher);
+  font-size: 0.82rem;
+  font-weight: 560;
+}
+/* With less room, one below the other */
+@container picture (max-width: 440px) {
+  .devices {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .devices li {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    justify-items: start;
+    gap: 12px;
+    padding: 9px 15px 9px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 15px;
+    background: var(--window);
+    box-shadow: var(--lift);
+    text-align: left;
+  }
+  .devices li + li::before {
+    display: none;
+  }
+  .devices .icon {
+    width: 23px;
+    height: 23px;
+    margin: 0;
+    stroke-width: 1.7;
+  }
+  .devices code {
+    font-size: 0.78rem;
+  }
+}
+.team.play .light {
+  animation: flow-down 0.75s 0.15s cubic-bezier(0.45, 0, 0.3, 1) backwards;
+}
+.play .team-text {
+  animation: opens 1.7s both;
+}
+.play .refused {
+  animation: refuse 0.5s 0.55s;
+}
+@keyframes flow-down {
+  from {
+    clip-path: inset(-3px -3px 100%);
+  }
+}
+@keyframes opens {
+  0%,
+  55% {
+    color: var(--cipher);
+  }
+}
+@keyframes refuse {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+/* The seed: the words on the left say what the figure on the right shows. */
+.drop-in {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 34px clamp(28px, 5vw, 76px);
+  padding: clamp(24px, 3.8vw, 50px);
+  border-radius: 34px;
+}
+.drop-steps {
+  display: grid;
+  align-content: space-evenly;
+  gap: 26px;
+}
+.drop-steps li {
+  position: relative;
+  padding: 3px 0 5px 23px;
+}
+.drop-steps li::before,
+.drop-steps li::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+.drop-steps li::after {
+  background: linear-gradient(var(--blue-a), var(--blue-b));
+  transform-origin: 50% 0;
+  transition: scale 0.6s var(--ease);
+}
+/* While the figure moves, only the line of the step that it shows is lit. */
+.drop-in:has(.seed.empty) li:not(:nth-child(1))::after,
+.drop-in:has(.seed.filled) li:not(:nth-child(2))::after,
+.drop-in:has(.seed.kept) li:not(:nth-child(3))::after {
+  scale: 1 0;
+}
+.drop-steps h3 {
+  font-size: 1.24rem;
+}
+.drop-steps p {
+  margin-top: 6px;
+  color: var(--soft);
+}
+.drop-note {
+  grid-column: 1 / -1;
+  max-width: 82ch;
+  margin: 0 auto;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+  color: var(--soft);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.xkms-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-block: 30px clamp(72px, 9vw, 120px);
+}
+.xkms-links a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  font-size: 0.93rem;
+  font-weight: 540;
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+}
+@media (hover: hover) {
+  .xkms-links a:hover {
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+}
+.xkms-links .icon {
+  width: 18px;
+  color: var(--blue);
+}
+
+@media (max-width: 999px) {
+  .drop-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .drop-in {
+    padding: 26px 16px 24px;
+  }
+  .tile.team .chip {
+    white-space: normal;
+  }
+  .tile:is(.team, .again) .tile-picture {
+    padding-inline: 14px;
+  }
+}

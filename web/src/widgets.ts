@@ -75,19 +75,26 @@ const SOURCES: [IconName, string, string][] = [
   ['lock', 'A secret manager', 'keeps it'],
   ['terminal', 'Your own script', 'does it your way'],
 ];
-const OWNERS: [IconName, string, string][] = [
-  ['person', 'alice@example.com', 'XPK_AAAAFYCGXH3T'],
-  ['people', 'cloud-engineering', 'XPK_AAAAEPRIQ7LK'],
-  ['gear', 'payment-service', 'XPK_AAAAFPVI2MZD'],
+/** Whom a key can belong to, and what kind of owner that is */
+export const OWNERS: [symbol: IconName, name: string, kind: string, key: string][] = [
+  ['person', 'alice@example.com', 'Person', 'XPK_AAAAFYCGXH3T'],
+  ['people', 'cloud-engineering', 'Group', 'XPK_AAAAEPRIQ7LK'],
+  ['gear', 'payment-service', 'Service', 'XPK_AAAAFPVI2MZD'],
 ];
 
-/** Curves from several places to one, or the other way round. Both rows have their items next to each other, all of the same width. */
-const wires = (count: number, name: string): Html =>
-  html`<svg class="wires ${name}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${Array.from({ length: count }, (_, index) => {
+/**
+ * Curves from several places to one, or the other way round. Both rows have their items next to each other, all of the
+ * same width. The light lies on top of the wires, and the style sheet lets it flow down.
+ */
+export const wires = (count: number, name: 'in' | 'out'): Html => {
+  const paths = Array.from({ length: count }, (_, index) => {
     const [side, middle] = [((index + 0.5) * 100) / count, 50];
     const [from, to] = name === 'in' ? [side, middle] : [middle, side];
     return html`<path d="M${from.toFixed(2)} 0C${from.toFixed(2)} 58 ${to.toFixed(2)} 42 ${to.toFixed(2)} 100" vector-effect="non-scaling-stroke"/>`;
-  })}</svg>`;
+  });
+  const lines = (className: string): Html => html`<svg${className && raw(` class="${className}"`)} viewBox="0 0 100 100" preserveAspectRatio="none">${paths}</svg>`;
+  return html`<div class="wires ${name}" aria-hidden="true">${lines('')}${name === 'out' && lines('light')}</div>`;
+};
 
 /** Whoever drops the seed in, everything after that is always the same. */
 export const seedFigure = (): Html => html`<figure class="figure seed" data-figure="seed">
@@ -95,7 +102,7 @@ export const seedFigure = (): Html => html`<figure class="figure seed" data-figu
 ${wires(SOURCES.length, 'in')}
 <div class="window seed-server"><div class="window-bar">${icon('server')}<span>Your XKMS</span></div><div class="window-rows"><p class="fact" data-seed-file>${icon('file')}<b>/run/xkms/seed</b><small>read once, then deleted</small></p><p class="fact" data-seed-memory>${icon('chip')}<b>${bytes(14, 77)} …</b><small>the seed, now only in memory</small></p></div></div>
 ${wires(OWNERS.length, 'out')}
-<ul class="seed-keys">${OWNERS.map(([symbol, name, key]) => html`<li>${icon(symbol)}<b>${name}</b><code>${key}</code></li>`)}</ul>
+<ul class="seed-keys">${OWNERS.map(([symbol, name, , key]) => html`<li>${icon(symbol)}<b>${name}</b><code>${key}</code></li>`)}</ul>
 <figcaption>Who drops the seed in is up to you. Everything after that is always the same.</figcaption>
 </figure>`;
 

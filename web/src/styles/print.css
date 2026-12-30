@@ -28,7 +28,7 @@
   .cover::before {
     display: none;
   }
-  .cover-inner {
+  [data-page='docs'] .cover-inner {
     text-align: left;
   }
   .docs-body {

@@ -41,6 +41,9 @@ followPointer();
 const docs = document.querySelector<HTMLElement>('.docs-body');
 if (docs) void import('./contents.ts').then(({ contents }) => contents(docs));
 
+const scene = document.querySelector<HTMLElement>('[data-sign-in]');
+if (scene) void import('./xkms.ts').then(({ tell }) => tell(scene));
+
 const figures = all('[data-figure]');
 if (figures.length) void import('./figures.ts').then(({ bringToLife }) => bringToLife(figures));
 

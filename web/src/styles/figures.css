@@ -473,10 +473,16 @@
 }
 /* Half a gap more on both sides, so that every line meets the middle of its box */
 .wires {
-  display: block;
+  position: relative;
   width: calc(100% + var(--gap));
   height: 64px;
   margin: 7px calc(var(--gap) / -2);
+}
+.wires svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: visible;
   fill: none;
   stroke: var(--line-strong);
@@ -485,11 +491,16 @@
 .wires path {
   transition: stroke 0.35s;
 }
+/* What flows down on them. The edges have to leave some room for the lines. */
+.wires .light {
+  stroke: var(--blue);
+  clip-path: inset(-3px);
+  transition: clip-path 0.8s cubic-bezier(0.45, 0, 0.3, 1);
+}
 .seed:has(input:nth-of-type(1):checked) .in path:nth-child(1),
 .seed:has(input:nth-of-type(2):checked) .in path:nth-child(2),
 .seed:has(input:nth-of-type(3):checked) .in path:nth-child(3),
-.seed:has(input:nth-of-type(4):checked) .in path:nth-child(4),
-.wires.out path {
+.seed:has(input:nth-of-type(4):checked) .in path:nth-child(4) {
   stroke: var(--blue);
 }
 .seed-server {
@@ -513,8 +524,16 @@
 .seed:is(.empty, .filled) :is([data-seed-memory], .seed-keys li) {
   opacity: 0.4;
 }
-.seed:is(.empty, .filled) .wires.out path {
-  stroke: var(--line-strong);
+/* The keys come a moment later, because the light has to get there first. */
+.seed-keys li {
+  transition-delay: 0s, 0s, 0.4s;
+}
+.seed:is(.empty, .filled) .seed-keys li {
+  transition-delay: 0s;
+}
+.seed:is(.empty, .filled) .light {
+  clip-path: inset(-3px -3px 100%);
+  transition: none;
 }
 .fact.arrived {
   animation: arrived 0.9s var(--ease);
@@ -563,13 +582,8 @@
   margin-top: 16px;
 }
 @container figure (max-width: 519px) {
-  .seed-sources,
-  .seed-keys {
-    gap: 6px;
-  }
-  .wires {
-    width: calc(100% + 6px);
-    margin-inline: -3px;
+  .seed > * {
+    --gap: 6px;
   }
   .seed-sources label {
     padding: 11px 4px 10px;
@@ -590,5 +604,11 @@
   }
   .seed-keys code {
     font-size: 0.66rem;
+  }
+}
+@container figure (max-width: 299px) {
+  .seed-sources b {
+    font-size: 0.75rem;
+    font-stretch: 84%;
   }
 }

@@ -121,63 +121,6 @@
   }
 }
 
-/* XKMS */
-.xkms {
-  max-width: calc(1080px + 2 * var(--edge));
-  margin: auto;
-  padding: clamp(40px, 6vw, 72px) var(--edge) clamp(56px, 8vw, 104px);
-}
-.xkms-run {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  gap: 26px clamp(28px, 5vw, 64px);
-  align-items: center;
-  margin-block: clamp(48px, 7vw, 88px);
-}
-.xkms-run h2 {
-  font-size: clamp(1.9rem, 1.3rem + 2vw, 2.7rem);
-  letter-spacing: -0.035em;
-}
-.xkms-run p {
-  margin-top: 14px;
-  color: var(--soft);
-}
-.xkms-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-.xkms-links a {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px 16px 9px 13px;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  background: var(--surface);
-  font-size: 0.93rem;
-  font-weight: 540;
-  transition:
-    border-color 0.2s,
-    color 0.2s;
-}
-@media (hover: hover) {
-  .xkms-links a:hover {
-    border-color: var(--blue);
-    color: var(--blue);
-  }
-}
-.xkms-links .icon {
-  width: 18px;
-  color: var(--blue);
-}
-@media (max-width: 860px) {
-  .xkms-run {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* A page that doesn't exist */
 .missing {
   position: relative;

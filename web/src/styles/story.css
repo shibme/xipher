@@ -239,7 +239,7 @@
 .how-words > i::before {
   content: counter(how);
 }
-.how-words h3 {
+.how-words :is(h2, h3) {
   font-size: 1.3rem;
 }
 .how-words p {
@@ -302,18 +302,18 @@
     padding-inline: 8px 4px;
     text-align: left;
   }
-  .how .mini-body {
+  .scene .mini-body {
     gap: clamp(11px, 1.8svh, 15px);
     padding: clamp(14px, 2.2svh, 20px) 20px clamp(16px, 2.4svh, 22px);
   }
-  .how .mini-body strong {
+  .scene .mini-body strong {
     font-size: 1.1rem;
   }
-  .how .mini-field {
+  .scene .mini-field {
     font-size: 0.82rem;
     line-height: 1.6;
   }
-  .how .press {
+  .scene .press {
     padding: 8px 15px 8px 12px;
     font-size: 0.86rem;
   }
@@ -322,7 +322,7 @@
     grid-area: 2 / 1;
     display: block;
   }
-  .how-words h3 {
+  .how-words :is(h2, h3) {
     font-size: 1.24rem;
   }
   .how-words p {
@@ -375,29 +375,29 @@
   .how-steps {
     grid-template-columns: repeat(2, minmax(0, 1fr) 190px) minmax(0, 1fr);
   }
-  .how .mini-body {
+  .scene .mini-body {
     gap: 18px;
     padding: 24px 24px 26px;
   }
-  .how .mini-body strong {
+  .scene .mini-body strong {
     font-size: 1.28rem;
   }
-  .how .mini-field {
+  .scene .mini-field {
     font-size: 0.94rem;
   }
-  .how .press {
+  .scene .press {
     font-size: 0.95rem;
   }
-  .how-words h3 {
+  .how-words :is(h2, h3) {
     font-size: 1.4rem;
   }
   .how-words p {
     font-size: 1.05rem;
   }
-  .how .tube {
+  .scene .tube {
     height: 44px;
   }
-  .how .tube p {
+  .scene .tube p {
     font-size: 0.88rem;
     line-height: 43px;
   }
@@ -430,8 +430,8 @@
   }
 }
 /* Which part of the scene is on: the one before it is done, and the one after it waits. */
-.how.live .window,
-.how.live .how-words :is(h3, p) {
+.scene .window,
+.scene .how-words :is(h2, h3, p) {
   transition:
     opacity 0.5s,
     color 0.5s,
@@ -439,34 +439,36 @@
     border-color 0.5s,
     box-shadow 0.6s;
 }
-.how.live li:not(.now, .past) .window {
-  opacity: 0.42;
-  scale: 0.955;
+@media (min-width: 1000px) and (prefers-reduced-motion: no-preference) {
+  .js .telling li:not(.now, .past) .window {
+    opacity: 0.42;
+    scale: 0.955;
+  }
+  .js .telling li:not(.now, .past) .how-words :is(h2, h3),
+  .js .telling li:not(.now) .how-words p {
+    color: var(--faint);
+  }
+  .telling .now .window {
+    border-color: color-mix(in srgb, var(--blue) 46%, transparent);
+    box-shadow:
+      0 0 0 4px var(--wash),
+      0 1px 2px var(--shade),
+      0 34px 64px -34px var(--shade-deep);
+  }
+  .how.telling .now:last-child .window {
+    border-color: color-mix(in srgb, var(--open) 50%, transparent);
+    box-shadow:
+      0 0 0 4px var(--open-wash),
+      0 1px 2px var(--shade),
+      0 34px 64px -34px var(--shade-deep);
+  }
 }
-.how.live li:not(.now, .past) .how-words h3,
-.how.live li:not(.now) .how-words p {
-  color: var(--faint);
-}
-.how.live .now .window {
-  border-color: color-mix(in srgb, var(--blue) 46%, transparent);
-  box-shadow:
-    0 0 0 4px var(--wash),
-    0 1px 2px var(--shade),
-    0 34px 64px -34px var(--shade-deep);
-}
-.how.live .now:last-child .window {
-  border-color: color-mix(in srgb, var(--open) 50%, transparent);
-  box-shadow:
-    0 0 0 4px var(--open-wash),
-    0 1px 2px var(--shade),
-    0 34px 64px -34px var(--shade-deep);
-}
-.how.live .how-way small {
+.telling .how-way small {
   opacity: var(--seen, 1);
   translate: 0 calc(8px * (1 - var(--seen, 1)));
 }
 /* The light that pulls the text through the tube */
-.how.live .tube::before {
+.telling .tube::before {
   content: '';
   position: absolute;
   z-index: 1;
@@ -718,18 +720,16 @@
   gap: 16px;
 }
 .tile {
+  grid-column: span 2;
   display: flex;
   flex-direction: column;
   padding: 0;
   border-radius: 26px;
 }
-.tile:is(.passkey, .domain, .terminal) {
-  grid-column: span 2;
-}
 .tile.passkey {
   grid-row: span 2;
 }
-.tile.files {
+.tile:is(.files, .team, .again) {
   grid-column: span 4;
 }
 .tile.network {
@@ -1300,12 +1300,14 @@
   .company {
     grid-template-columns: minmax(0, 1fr);
   }
-  .tile:is(.passkey, .files, .domain, .terminal) {
+  .tile:not(.network) {
     grid-column: span 3;
     grid-row: auto;
   }
-  .tile.files {
+  .tile:is(.files, .team, .again) {
     grid-column: 1 / -1;
+  }
+  .tile.files {
     order: -1;
   }
   .tile.passkey {
@@ -1342,7 +1344,7 @@
   .tiles {
     grid-template-columns: minmax(0, 1fr);
   }
-  .tile:is(.passkey, .files, .domain, .terminal, .network) {
+  .tile:is(.tile, .passkey, .network) {
     grid-column: auto;
     flex-direction: column;
     align-items: stretch;

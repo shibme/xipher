@@ -119,7 +119,7 @@ const scripts: Record<ScriptName, string> = {
 const assets: Assets = { font, styles: await bundleStyles(font), early: writeAsset('early.js', await bundleOne('app/early.ts')), scripts, search };
 
 write('docs.md', cleanMarkdown(markdown));
-const pages: Page[] = [homePage(document), docsPage(document), xkmsPage(), authPage(), resolvePage(), missingPage()];
+const pages: Page[] = [homePage(document), docsPage(document), xkmsPage(document), authPage(), resolvePage(), missingPage()];
 const markup = new Map(pages.map((page): [string, string] => [page.path, layout(page, assets)]));
 markup.set('xipher/', goPage(assets.styles));
 for (const [path, text] of markup) write(path === '' || path.endsWith('/') ? `${path}index.html` : path, text);

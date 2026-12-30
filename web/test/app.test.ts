@@ -47,6 +47,18 @@ async function setPassword(tab: Tab): Promise<string> {
   return tab.until<string>(READY);
 }
 
+/** Down to the end, like somebody who only has a quick look. Nothing may stay hidden. */
+async function skim(tab: Tab): Promise<void> {
+  await tab.read(`(async () => {
+    for (let y = 0; y < document.documentElement.scrollHeight; y += 260) {
+      scrollTo({ top: y, behavior: 'instant' });
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    }
+  })()`);
+  await tab.until(`!document.querySelector('.story .waiting')`);
+}
+
 test('a secret gets from one person to another, and the app also works without a network', options, () =>
   visit(async (browser, start, stopServer) => {
     const [alice, bob] = [await browser.stranger(), await browser.stranger()];
@@ -94,16 +106,9 @@ test('the start page has something to tell, but not to people who have something
     await alice.open(start);
     assert.equal(await alice.read(isThere), true);
 
-    // Down to the end, like somebody who only has a quick look. Nothing may stay hidden, and every scene has to end.
-    await alice.until(`document.querySelector('.how.live')`);
-    await alice.read(`(async () => {
-      for (let y = 0; y < document.documentElement.scrollHeight; y += 260) {
-        scrollTo({ top: y, behavior: 'instant' });
-        await new Promise(requestAnimationFrame);
-        await new Promise(requestAnimationFrame);
-      }
-    })()`);
-    await alice.until(`!document.querySelector('.story .waiting')`);
+    // Every scene has to end.
+    await alice.until(`document.querySelector('.how.telling')`);
+    await skim(alice);
     await alice.until(`document.querySelector('[data-how-read]').innerText.replace(/\\s+/g, ' ').trim() === 'The code for the door is 4711.'`);
 
     const state = `document.querySelector('[data-both-state]').textContent`;
@@ -121,6 +126,23 @@ test('the start page has something to tell, but not to people who have something
     await alice.click('.closing a[href="#start"]');
     await alice.until('scrollY === 0');
     await setPassword(alice);
+    assert.deepEqual(alice.problems, []);
+  }),
+);
+
+test('the page for organizations shows which key belongs to whom', options, () =>
+  visit(async (browser, start) => {
+    const alice = await browser.stranger();
+    const link = `[...document.querySelectorAll('[data-link]')].find((element) => element.checkVisibility())?.textContent`;
+    await alice.open(`${start}xkms/`);
+    await alice.until(`!document.querySelector('.telling') && /^xipher.org\\/\\?xn=Alice#XPK_[A-Z2-7]+$/.test(${link})`);
+    await alice.click('label[for=identity-2]');
+    await alice.until(`!document.querySelector('.telling') && /^xipher.org\\/\\?xn=cloud-engineering#XPK_[A-Z2-7]+$/.test(${link})`);
+    await skim(alice);
+    await alice.read(`document.querySelector('.seed').scrollIntoView({ block: 'center', behavior: 'instant' })`);
+    await alice.click('label[for=seed-source-3]');
+    await alice.until(`!document.querySelector('.seed:is(.empty, .filled, .kept)')`);
+    assert.equal(await alice.read(`document.querySelector('.seed input:checked').id`), 'seed-source-3');
     assert.deepEqual(alice.problems, []);
   }),
 );
