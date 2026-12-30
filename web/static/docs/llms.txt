@@ -8,6 +8,7 @@ The full documentation is one Markdown file: **https://xipher.org/docs.md**. Thi
 
 - [Introduction](https://xipher.org/docs.md#introduction): What Xipher is and the forms it ships in.
 - [Core concepts](https://xipher.org/docs.md#concepts): `XSK_`, `XPK_`, `XCT_` and where keys come from.
+- [For others, or for yourself](https://xipher.org/docs.md#symmetric): What you encrypt with decides who can read it.
 - [Quick start](https://xipher.org/docs.md#quickstart): First encryption in under a minute.
 
 ## CLI
@@ -27,6 +28,7 @@ The full documentation is one Markdown file: **https://xipher.org/docs.md**. Thi
 - [Hosting a key](https://xipher.org/docs.md#keyref-hosting)
 - [Credential providers](https://xipher.org/docs.md#provider-overview)
 - [The exchange](https://xipher.org/docs.md#provider-flow)
+- [Opening the app](https://xipher.org/docs.md#provider-open)
 - [Request parameters](https://xipher.org/docs.md#provider-request)
 - [Sealing the key](https://xipher.org/docs.md#provider-seal)
 - [Callback & errors](https://xipher.org/docs.md#provider-callback)
@@ -48,9 +50,11 @@ The full documentation is one Markdown file: **https://xipher.org/docs.md**. Thi
 - [Configuration](https://xipher.org/docs.md#xkms-config)
 - [Master seed](https://xipher.org/docs.md#xkms-seed)
 - [Authentication](https://xipher.org/docs.md#xkms-auth)
+- [API documentation](https://xipher.org/docs.md#xkms-api-docs): Each deployment serves its own at `/docs` and `/openapi.json`.
 - [Credential endpoints](https://xipher.org/docs.md#xkms-credentials)
 - [Public key endpoints](https://xipher.org/docs.md#xkms-pubkeys)
 - [Browser provider flow](https://xipher.org/docs.md#xkms-browser)
+- [Limits](https://xipher.org/docs.md#xkms-limits): Keys can't be taken back or replaced one by one, and whoever has the seed can read everything.
 - [Helm deployment](https://xipher.org/docs.md#xkms-helm)
 
 ## Library and integrations
@@ -59,6 +63,7 @@ The full documentation is one Markdown file: **https://xipher.org/docs.md**. Thi
 - [Usage](https://xipher.org/docs.md#lib-usage)
 - [Streams](https://xipher.org/docs.md#lib-streams)
 - [Rust crate](https://xipher.org/docs.md#lib-rust): `cargo add xipher`
+- [C and other languages](https://xipher.org/docs.md#lib-c)
 - [WebAssembly](https://xipher.org/docs.md#wasm)
 - [GitHub Action](https://xipher.org/docs.md#action)
 - [Self-hosting](https://xipher.org/docs.md#selfhost)
@@ -67,6 +72,7 @@ The full documentation is one Markdown file: **https://xipher.org/docs.md**. Thi
 
 - [Security](https://xipher.org/docs.md#security)
 - [Limits](https://xipher.org/docs.md#limits)
+- [Report a problem](https://xipher.org/docs.md#report)
 - [FAQ](https://xipher.org/docs.md#faq)
 - [Architecture](https://xipher.org/docs.md#arch-overview)
 - [Primitives](https://xipher.org/docs.md#arch-primitives)
