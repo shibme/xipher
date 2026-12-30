@@ -2269,7 +2269,7 @@ dependencies = [
 
 [[package]]
 name = "xipher"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "argon2",
  "base64",
@@ -2288,7 +2288,7 @@ dependencies = [
 
 [[package]]
 name = "xipher-capi"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "libc",
  "xipher",
@@ -2297,7 +2297,7 @@ dependencies = [
 
 [[package]]
 name = "xipher-cli"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "chrono",
  "clap",
@@ -2317,7 +2317,7 @@ dependencies = [
 
 [[package]]
 name = "xipher-kms"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -2342,7 +2342,7 @@ dependencies = [
 
 [[package]]
 name = "xipher-runtime"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "reqwest",
  "serde",
@@ -2354,7 +2354,7 @@ dependencies = [
 
 [[package]]
 name = "xipher-wasm"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "getrandom 0.4.4",
  "js-sys",
