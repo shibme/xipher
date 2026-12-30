@@ -1249,6 +1249,9 @@ httpRoute:
 
 <!-- /tabs -->
 
+> [!NOTE]
+> With more than one replica (`replicaCount`), a sign-in in the browser has to stay with the same one, because only that one knows about it. Load balancers call this sticky sessions or session affinity. Services that send a token don't need it.
+
 <a id="libraries"></a>
 
 ## Libraries

@@ -3,6 +3,8 @@ image:
   tag: ""  # defaults to .Chart.AppVersion
   pullPolicy: IfNotPresent  # IfNotPresent | Always | Never
 
+# With more than one, a sign-in in the browser has to stay with the same pod
+# (sticky sessions). Services that send a token don't need that.
 replicaCount: 1
 
 # xkms configuration - rendered into /etc/xkms/config.yaml inside the container
