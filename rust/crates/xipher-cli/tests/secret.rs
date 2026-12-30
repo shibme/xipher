@@ -174,6 +174,31 @@ fn an_error_says_what_to_do_about_the_output_file() {
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
+#[test]
+fn an_empty_file_comes_back() {
+    let folder = new_folder("empty");
+    let file = folder.join("empty.txt");
+    let path = file.to_str().unwrap();
+    let sealed = format!("{path}.xipher");
+    let key = new_secret_key();
+    std::fs::write(&file, "").unwrap();
+    run(&["encrypt", "file", "-f", path], b"", &key);
+
+    std::fs::remove_file(&file).unwrap();
+    run(&["decrypt", "file", "-f", &sealed], b"", &key);
+    assert_eq!(std::fs::read(&file).unwrap(), b"");
+
+    // It also takes the place of a file with something in it.
+    std::fs::write(&file, MESSAGE).unwrap();
+    run(
+        &["decrypt", "file", "--overwrite", "-f", &sealed],
+        b"",
+        &key,
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), b"");
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
 #[cfg(unix)]
 #[test]
 fn if_there_is_nobody_to_ask_an_error_says_what_to_do() {

@@ -62,7 +62,8 @@ impl ThresholdFileWriter {
         if self.discarded {
             return Err("writer has been discarded".into());
         }
-        if !self.flushed && !self.buf.is_empty() {
+        // Without any content there still has to be a file, and it has to be empty.
+        if !self.flushed {
             self.open_file()?;
             self.flushed = true;
             let buf = std::mem::take(&mut self.buf);
