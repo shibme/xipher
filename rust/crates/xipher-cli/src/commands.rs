@@ -297,6 +297,9 @@ fn choose_destination(
     json_format: bool,
 ) -> Result<String, String> {
     loop {
+        if dst_path.is_empty() {
+            return Err("the output file needs a name. Add it with --out".into());
+        }
         if !Path::new(&dst_path).exists() {
             return Ok(dst_path);
         }
@@ -310,7 +313,9 @@ fn choose_destination(
             return Err(format!("file already exists: {dst_path}"));
         }
         println!("File already exists: {dst_path}");
-        dst_path = get_visible_input("Enter a new output file path: ")?;
+        dst_path = get_visible_input("Enter a new output file path: ").map_err(|e| {
+            format!("{e}. Replace the file with --overwrite, or choose another one with --out")
+        })?;
     }
 }
 

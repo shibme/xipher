@@ -150,6 +150,30 @@ fn a_bad_secret_is_refused() {
     }
 }
 
+#[test]
+fn an_error_says_what_to_do_about_the_output_file() {
+    let folder = new_folder("output");
+    let (file, sealed) = (folder.join("report.txt"), folder.join("sealed"));
+    std::fs::write(&file, MESSAGE).unwrap();
+    let (path, sealed) = (file.to_str().unwrap(), sealed.to_str().unwrap());
+    let key = new_secret_key();
+    let refuse = |args: &[&str], advice: &str| {
+        let error = error_of(&common::xipher(args, b"", Some(&key)));
+        assert!(error.contains(advice), "{args:?}: {error}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), MESSAGE);
+    };
+    let encrypt = ["encrypt", "file", "-f", path, "-o", sealed];
+    run(&encrypt, b"", &key);
+    refuse(&encrypt, "--overwrite");
+    refuse(
+        &["decrypt", "file", "-f", sealed, "-o", path],
+        "--overwrite",
+    );
+    // Without .xipher at the end, there is no name to guess.
+    refuse(&["decrypt", "file", "-f", sealed], "--out");
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
 #[cfg(unix)]
 #[test]
 fn if_there_is_nobody_to_ask_an_error_says_what_to_do() {
