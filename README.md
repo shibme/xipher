@@ -48,7 +48,9 @@ See the [installation guide](https://xipher.org/docs/#cli-install) for Windows, 
 ### Basic Usage
 
 #### CLI Example
-![Demo](https://xipher.org/assets/previews/demo.gif)
+![A password becomes a public key, the key encrypts a message, and the password decrypts it again](https://xipher.org/assets/previews/demo.gif)
+
+This one uses a classic key (`--ecc`) because it fits on the screen. Without that option, you get a post-quantum key.
 
 #### Go Package Example
 See the [library guide](https://xipher.org/docs/#lib-usage) for Go derive-key/encrypt/decrypt and streaming examples, the [Rust crate guide](https://xipher.org/docs/#lib-rust), and the API references on [pkg.go.dev](https://pkg.go.dev/xipher.org/xipher) and [docs.rs](https://docs.rs/xipher).

@@ -1,14 +1,14 @@
 {
     "name": "Xipher",
     "short_name": "Xipher",
-    "description": "Xipher is a lightweight, no-install, server-free encryption tool designed for seamless, secure sharing of sensitive data, right from your browser.",
+    "description": "Share a link, and get back something that only you can read. Text and files are encrypted right on your device, without an account and without a server.",
     "id": "/index.html",
     "start_url": "./",
     "scope": "./",
     "display": "standalone",
     "orientation": "any",
     "background_color": "#0b0e14",
-    "theme_color": "#0a84ff",
+    "theme_color": "#0b0e14",
     "icons": [
         {
             "src": "assets/icons/logo-192x192.png",
