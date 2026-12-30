@@ -25,6 +25,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tower::ServiceExt;
 use xipher::SecretKey;
 
@@ -498,18 +499,24 @@ async fn nobody_waits_for_another_provider() {
 #[tokio::test]
 async fn a_provider_can_replace_its_keys() {
     let idp = Idp::start_with(false, &["RS256", "ML-DSA-44"]).await;
-    let xkms = start_xkms(vec![idp.config("corp")], "").await;
-    let ask = async |key: &Signer| {
-        let token = idp.token_from(key, json!({}));
-        send(&xkms, "POST", "/api/v1/credential/user", &token)
-            .await
-            .0
-    };
-    let [old, new] = &idp.keys[..] else { panic!() };
+    let auth = Authenticator::new(idp.config("corp")).await.unwrap();
+    let [old, new] = [0, 1].map(|index| idp.token_from(&idp.keys[index], json!({})));
+    let requests = || idp.key_requests.load(Ordering::Relaxed);
     idp.public.store(1, Ordering::Relaxed);
-    assert_eq!((ask(old).await, ask(new).await), (200, 401));
+    assert!(auth.verify(&old).await.is_ok());
+    // A token that no key fits can be a forged one, so XKMS doesn't ask every time.
+    for _ in 0..50 {
+        assert!(auth.verify(&new).await.is_err());
+    }
+    assert_eq!(requests(), 1);
+
     idp.public.store(2, Ordering::Relaxed);
-    assert_eq!((ask(new).await, ask(old).await), (200, 200));
+    auth.keys.let_time_pass(Duration::from_secs(5)).await;
+    assert!(auth.verify(&old).await.is_ok());
+    assert_eq!(requests(), 1);
+    assert!(auth.verify(&new).await.is_ok());
+    assert!(auth.verify(&old).await.is_ok());
+    assert_eq!(requests(), 2);
 }
 
 #[tokio::test]

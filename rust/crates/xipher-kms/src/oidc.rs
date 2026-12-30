@@ -1,15 +1,15 @@
 use crate::config::OIDCProviderConfig;
 use crate::credential::{ENTITY_GROUP, ENTITY_SERVICE, ENTITY_USER};
-use crate::security::lock;
+use crate::keys::ProviderKeys;
 use crate::token::{ALGORITHMS, Algorithm, Token, string_claim, string_slice_claim};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
-use std::sync::Mutex;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// An identity provider that doesn't answer in this time must not block a start, or a request, forever.
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(15);
@@ -32,22 +32,15 @@ struct Discovery {
     id_token_signing_alg_values_supported: Vec<String>,
 }
 
-/// The public keys of a provider. If XKMS doesn't know the type of one of them, the others still work.
-#[derive(Deserialize)]
-struct KeySet {
-    keys: Vec<Value>,
-}
-
 pub struct Authenticator {
     pub cfg: OIDCProviderConfig,
     pub authorization_endpoint: String,
     pub token_endpoint: String,
-    pub jwks_uri: String,
     /// How the provider calls itself in its tokens.
     issuers: Vec<String>,
     /// How the provider signs its tokens.
     algorithms: Vec<&'static Algorithm>,
-    keys: Mutex<Option<(Vec<Value>, Instant)>>,
+    pub keys: Arc<ProviderKeys>,
     client_secret: String,
     /// The provider doesn't take the client secret from the header.
     wants_secret_in_form: AtomicBool,
@@ -56,7 +49,7 @@ pub struct Authenticator {
 }
 
 /// Adds the cause, for example a timeout. On its own, the error only says that the request has failed.
-fn explain(error: reqwest::Error) -> String {
+pub fn explain(error: reqwest::Error) -> String {
     let mut words = error.to_string();
     let mut cause = std::error::Error::source(&error);
     while let Some(error) = cause {
@@ -153,10 +146,9 @@ impl Authenticator {
             cfg,
             authorization_endpoint: disc.authorization_endpoint,
             token_endpoint: disc.token_endpoint,
-            jwks_uri: disc.jwks_uri,
             issuers,
             algorithms,
-            keys: Mutex::new(None),
+            keys: ProviderKeys::new(disc.jwks_uri, http.clone()),
             client_secret,
             wants_secret_in_form: AtomicBool::new(false),
             scopes,
@@ -266,29 +258,6 @@ impl Authenticator {
             .map_err(|e| format!("token exchange: {}", explain(e)))
     }
 
-    async fn fetch_keys(&self) -> Result<Vec<Value>, String> {
-        let answer = self.http.get(&self.jwks_uri).send().await;
-        let answer = answer.and_then(|answer| answer.error_for_status());
-        let keys = match answer {
-            Ok(answer) => answer.json::<KeySet>().await,
-            Err(e) => Err(e),
-        };
-        keys.map(|set| set.keys)
-            .map_err(|e| format!("fetching the keys of the provider: {}", explain(e)))
-    }
-
-    async fn keys(&self, force_refresh: bool) -> Result<Vec<Value>, String> {
-        if !force_refresh
-            && let Some((keys, at)) = lock(&self.keys).as_ref()
-            && at.elapsed().as_secs() < 300
-        {
-            return Ok(keys.clone());
-        }
-        let keys = self.fetch_keys().await?;
-        *lock(&self.keys) = Some((keys.clone(), Instant::now()));
-        Ok(keys)
-    }
-
     /// Returns what a token says, but only if all of it is right. The order matters: a token that is too old or for
     /// somebody else must not make XKMS ask the provider for its keys.
     pub async fn verify(&self, raw_id_token: &str) -> Result<Map<String, Value>, String> {
@@ -296,9 +265,9 @@ impl Authenticator {
         token.check_claims(&self.issuers, &self.cfg.client_id)?;
         let algorithm = token.algorithm(&self.algorithms)?;
         let is_real =
-            |keys: Vec<Value>| keys.iter().any(|key| token.is_signed_with(algorithm, key));
+            |keys: Arc<[Value]>| keys.iter().any(|key| token.is_signed_with(algorithm, key));
         // If no key fits, the provider may have a new one.
-        if is_real(self.keys(false).await?) || is_real(self.keys(true).await?) {
+        if self.keys.known().is_some_and(is_real) || is_real(self.keys.newest().await?) {
             Ok(token.into_claims())
         } else {
             Err("the token isn't signed with a key of the provider".into())

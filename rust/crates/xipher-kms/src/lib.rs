@@ -1,6 +1,7 @@
 pub mod assets;
 pub mod config;
 pub mod credential;
+mod keys;
 mod memory;
 pub mod oidc;
 pub(crate) mod pages;

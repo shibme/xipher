@@ -969,6 +969,8 @@ A token has to be signed, still valid, and made for the `client_id` in the confi
 
 A token with ML-DSA is long, and many servers in front of XKMS only take 8 KB for a header. ML-DSA-44 leaves 3.6 KB of that for the claims, and ML-DSA-87 only 1.4 KB. If your tokens are longer, for example because of many groups, allow longer headers there. In nginx, that is `large_client_header_buffers`.
 
+The identity provider can replace its keys at any time. XKMS asks for the new ones as soon as a token needs them, but at most every five seconds, so that a flood of forged tokens doesn't reach the provider. Once the provider has removed a key, XKMS accepts it for five more minutes at most.
+
 For a sign-in in the browser, XKMS uses PKCE (RFC 7636). The code that the identity provider sends back is then useless for everybody who doesn't have a one-time secret from XKMS. Providers that don't know PKCE ignore it. If yours refuses the sign-in because of it, set `use_pkce: false`. The log of XKMS says why a sign-in has failed.
 
 Both use the same endpoints. If the request has a `state`, XKMS seals the key and sends the browser back. Otherwise it answers with JSON.
