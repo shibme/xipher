@@ -215,6 +215,22 @@ test('the page for organizations shows which key belongs to whom', options, () =
   }),
 );
 
+test('every page fits on the smallest phones', options, () =>
+  visit(async (browser, start) => {
+    const alice = await browser.stranger();
+    await alice.open(start);
+    // Whoever has a key sees more than all the others.
+    await setPassword(alice);
+    await alice.shrink(320);
+    for (const page of ['', 'docs/', 'xkms/', 'web-auth/', 'xipher/', '404.html']) {
+      await alice.open(start + page);
+      if (!page) await alice.until(READY);
+      assert.equal(await alice.read('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0, `/${page} is too wide`);
+    }
+    assert.deepEqual(alice.problems, []);
+  }),
+);
+
 test('a file becomes a download if somebody closes the dialog for saving', options, () =>
   visit(async (browser, start) => {
     const downloads = mkdtempSync(join(tmpdir(), 'xipher-downloads-'));

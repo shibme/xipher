@@ -28,6 +28,8 @@ export interface Tab {
   /** Clicks on something as soon as it is at rest and nothing is in front of it. */
   click(selector: string): Promise<void>;
   type(text: string): Promise<void>;
+  /** From now on, the tab is on a phone with this width. */
+  shrink(width: number): Promise<void>;
 }
 
 export interface Browser {
@@ -137,6 +139,7 @@ export async function launch(): Promise<Browser> {
         for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await call('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
       },
       type: (text) => call('Input.insertText', { text }),
+      shrink: (width) => call('Emulation.setDeviceMetricsOverride', { width, height: 640, deviceScaleFactor: 1, mobile: true }),
     };
   }
 

@@ -699,3 +699,9 @@
     padding-inline: 18px;
   }
 }
+/* On the smallest phones, there is no room for them beside the badge. */
+@media (max-width: 374px) {
+  .tool-tabs .icon {
+    display: none;
+  }
+}
