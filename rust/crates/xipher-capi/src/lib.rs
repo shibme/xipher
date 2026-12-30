@@ -26,7 +26,7 @@ unsafe fn set_c_string(out: *mut *mut c_char, out_len: *mut c_int, value: &str) 
         return;
     }
     unsafe {
-        ptr::copy_nonoverlapping(c.as_ptr() as *const u8, ptr, len);
+        ptr::copy_nonoverlapping(c.as_bytes().as_ptr(), ptr, len);
         *ptr.add(len) = 0;
         *out = ptr as *mut c_char;
         if !out_len.is_null() {

@@ -30,7 +30,7 @@ pub(crate) fn fail(err: impl std::fmt::Display, json_format: bool) -> ! {
 #[cfg(unix)]
 pub(crate) fn format_local_rfc3339(input: &str) -> Option<String> {
     let dt = chrono::DateTime::parse_from_rfc3339(input).ok()?;
-    let ts = dt.timestamp() as libc::time_t;
+    let ts = dt.timestamp() as _;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     let ok = unsafe { !libc::localtime_r(&ts, &mut tm).is_null() };
     if !ok {
