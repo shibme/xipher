@@ -89,7 +89,7 @@ quantum.addEventListener('change', async () => {
   try {
     setQuantumSafe(isOn);
     await render();
-    showToast(isOn ? 'Your link is protected against quantum computers.' : 'Your link is short now, and quantum computers could break it one day.', isOn ? 'success' : 'info');
+    showToast(isOn ? 'Your link is protected against quantum computers.' : 'Your link is short now, but less safe.', isOn ? 'success' : 'info');
   } finally {
     quantum.disabled = false;
   }

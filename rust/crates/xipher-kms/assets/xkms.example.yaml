@@ -90,7 +90,7 @@ login:
 
 # Public key kind served by the public /xpk/<provider>/<type>/<id>/.well-known/xipher
 # endpoints: quantum-safe hybrid (X25519 + ML-KEM-1024) when true, else ECC.
-# Defaults to true when unset; set false to opt out.
+# Defaults to true when unset. With false, they rely on X25519 alone: better avoid that.
 post_quantum: true
 
 # Xipher app URLs. default is optional: when set, visiting the XKMS homepage with

@@ -30,9 +30,6 @@ xipher keygen
 # Random key pair
 xipher keygen --auto
 
-# Classic ECC public key (post-quantum is the default)
-xipher keygen --ecc
-
 # Text
 xipher encrypt text -k "XPK_..." -t "message"
 xipher decrypt text -c "XCT_..."
@@ -64,6 +61,8 @@ asking: `keygen` for the public key, `decrypt`, and `encrypt` if there is no `-k
 3. Prefer `XIPHER_SECRET` over `-k "XSK_..."` so the key does not land in shell history.
 4. Do not invent flags; read `--help`.
 5. `--web-auth` needs a browser and a loopback callback — it does not work headless.
+6. Do not use `--ecc`: such a public key is short, but relies on X25519 alone. If somebody has one (fewer than
+   100 characters), suggest a new one from the same password or secret key with `xipher keygen`.
 
 ## Scope
 

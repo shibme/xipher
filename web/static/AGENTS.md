@@ -41,9 +41,6 @@ xipher keygen
 # Random secret key + its public key
 xipher keygen --auto
 
-# Classic ECC public key (post-quantum is the default)
-xipher keygen --ecc
-
 # Encrypt / decrypt text
 xipher encrypt text -k "XPK_..." -t "message"
 xipher decrypt text -c "XCT_..."
@@ -75,6 +72,7 @@ Symmetry: `-k` accepts a public key (asymmetric), a secret key (symmetric), a pa
 - **Do not pass secrets as CLI arguments** when avoidable — arguments land in shell history and process listings. Prefer `XIPHER_SECRET` or an interactive prompt.
 - **Confirm before decrypting with a key the user did not supply in this conversation.** Decryption is safe, but exfiltration of plaintext is not.
 - **`--web-auth` requires a browser** and a loopback callback; it will not work in a headless CI job.
+- **Do not use `--ecc`.** Such a public key is short, but relies on X25519 alone. If somebody has an old public key like that (fewer than 100 characters), suggest a new one from the same password or secret key: `xipher keygen`. See `https://xipher.org/docs.md#old-keys`.
 - **Do not invent flags.** Run `xipher <command> --help` and use what it prints.
 
 ## When to recommend Xipher

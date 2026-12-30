@@ -221,6 +221,11 @@ pub async fn run(cfg: Config) -> Result<(), String> {
             server.cfg.seed_file
         );
     }
+    if !server.cfg.post_quantum {
+        eprintln!(
+            "Warning: with post_quantum: false, all public keys rely on X25519 alone. Remove that line, and XKMS serves better ones. The secret keys stay the same."
+        );
+    }
     // From here on, nothing can go wrong that another start could solve.
     server.cfg.delete_secret_files()?;
     let fingerprint = fingerprint(&server.seed)?;

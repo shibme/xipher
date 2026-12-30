@@ -53,9 +53,9 @@ Xipher supports quantum-safe hybrid cryptography that combines classical X25519
 with post-quantum ML-KEM-1024 (Kyber), providing resistance against quantum
 computer attacks while retaining classical security if either primitive is
 broken. The caller chooses the mode when generating a public key by setting the
-pq parameter to true. Most applications should pass true; the CLI, web app,
-WebAssembly module, and XKMS already default to it. Pass false only when you
-specifically need the smaller classic ECC key.
+pq parameter to true. Pass true; the CLI, web app, WebAssembly module, and XKMS
+default to it. With false, the public key is much smaller, but it relies on
+X25519 alone, which may not hold for as long as your data has to stay secret.
 
 # Basic Usage Examples
 
@@ -67,7 +67,7 @@ specifically need the smaller classic ECC key.
 		return err
 	}
 
-	// Generate a public key (pass false for classic ECC)
+	// Generate a public key (true for post-quantum)
 	publicKey, err := secretKey.PublicKey(true)
 	if err != nil {
 		return err
@@ -204,7 +204,7 @@ The encoded format is human-readable and safe for text-based transmission.
 
 • Use strong passwords for password-based keys (consider using passphrases)
 • Store direct keys securely (they cannot be recovered if lost)
-• Consider using post-quantum cryptography for long-term security
+• Use post-quantum public keys, and replace old ones that rely on X25519 alone
 • Use compression carefully (it may leak information about plaintext patterns)
 • Validate all inputs when parsing keys or ciphertext from external sources
 

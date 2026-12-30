@@ -254,6 +254,10 @@ impl SecretKey {
         ))
     }
 
+    /// Derives the public key. Others encrypt with it, and this secret key decrypts.
+    ///
+    /// With `pq`, it combines X25519 with ML-KEM-1024, which also withstands quantum computers. Better always do that:
+    /// without it, the key is much smaller, but relies on X25519 alone.
     pub fn public_key(&self, pq: bool) -> Result<PublicKey> {
         let (spec, key) = if is_pwd_based(self.key_type) {
             let (spec, key) = self.with_password_state(|state| state.encryption_spec_and_key())?;

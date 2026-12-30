@@ -384,11 +384,11 @@ type PublicKey struct {
 //
 // Example:
 //
-//	// Standard ECC public key
-//	pubKey, err := secretKey.PublicKey(false)
-//
 //	// Post-quantum public key
-//	pqPubKey, err := secretKey.PublicKey(true)
+//	pubKey, err := secretKey.PublicKey(true)
+//
+//	// Smaller, but relies on X25519 alone
+//	eccPubKey, err := secretKey.PublicKey(false)
 func (secretKey *SecretKey) PublicKey(pq bool) (*PublicKey, error) {
 	spec, key, err := secretKey.encryptionSpecAndKey()
 	if err != nil {

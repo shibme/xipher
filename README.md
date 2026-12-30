@@ -48,9 +48,9 @@ See the [installation guide](https://xipher.org/docs/#cli-install) for Windows, 
 ### Basic Usage
 
 #### CLI Example
-![A password becomes a public key, the key encrypts a message, and the password decrypts it again](https://xipher.org/assets/previews/demo.gif)
+![A password becomes a public key, the key encrypts a file, and the password decrypts it again](https://xipher.org/assets/previews/demo.gif)
 
-This one uses a classic key (`--ecc`) because it fits on the screen. Without that option, you get a post-quantum key.
+The address of the public key is cut off here, because it has about 2,600 characters.
 
 #### Go Package Example
 See the [library guide](https://xipher.org/docs/#lib-usage) for Go derive-key/encrypt/decrypt and streaming examples, the [Rust crate guide](https://xipher.org/docs/#lib-rust), and the API references on [pkg.go.dev](https://pkg.go.dev/xipher.org/xipher) and [docs.rs](https://docs.rs/xipher).
@@ -69,7 +69,7 @@ Full command reference, flags, and copy-paste examples for the CLI, GitHub Actio
 
 Argon2id key derivation, Curve25519 / X25519 (with a post-quantum hybrid that combines X25519 and ML-KEM-1024, on by default for new keys), and XChaCha20-Poly1305. See the [cryptographic primitives](https://xipher.org/docs/#arch-primitives) for parameters, security levels, and the data format.
 
-> **Note**: Post-quantum (hybrid X25519 + ML-KEM-1024) is now the default for new public keys in the CLI, web app, WebAssembly module, and XKMS. Secret keys are unchanged and existing ciphertext still decrypts (the algorithm is carried in the ciphertext). Pass `--ecc` on the CLI or set `post_quantum: false` in XKMS to opt out. The Go API is unchanged: `SecretKey.PublicKey(pq bool)` still takes an explicit mode.
+> **Note**: Post-quantum (hybrid X25519 + ML-KEM-1024) is now the default for new public keys in the CLI, web app, WebAssembly module, and XKMS. Secret keys are unchanged and existing ciphertext still decrypts (the algorithm is carried in the ciphertext). Older public keys, and those made with `--ecc` or served with `post_quantum: false`, rely on X25519 alone: [replace them](https://xipher.org/docs/#old-keys). The Go API is unchanged: `SecretKey.PublicKey(pq bool)` still takes an explicit mode.
 >
 > **Note**: v1.19+ uses Go's native ML-KEM package for post-quantum crypto ([FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) compliant). This breaks compatibility with previous Kyber implementations. Standard ECC encryption is unaffected.
 >

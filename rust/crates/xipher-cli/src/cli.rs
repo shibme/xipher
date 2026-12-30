@@ -54,7 +54,7 @@ pub struct KeygenArgs {
     /// Use quantum-safe hybrid cryptography (X25519 + ML-KEM-1024); on by default
     #[arg(long = "quantum-safe", short = 'q', num_args = 0..=1, default_value_t = true, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, require_equals = true, action = ArgAction::Set)]
     pub quantum_safe: bool,
-    /// Use classic ECC instead of post-quantum (X25519 + ML-KEM-1024)
+    /// Use only X25519, for a short public key that is less safe
     #[arg(long, short = 'e', num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, default_value_t = false, require_equals = true, action = ArgAction::Set)]
     pub ecc: bool,
 }

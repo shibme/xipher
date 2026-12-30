@@ -48,7 +48,7 @@ There are two ways to get a secret key:
 - **From chance.** Xipher takes 64 random bytes and gives you an `XSK_…` key. Nobody can guess it, but if you lose it, nobody can bring it back either.
 
 > [!NOTE]
-> **Post-quantum encryption is on by default.** Public keys combine X25519 with ML-KEM-1024, so what somebody records today stays safe from the quantum computers of tomorrow. The price is a longer public key. Turn it off with `--ecc` on the command line, or with the switch below your link in the web app.
+> **Post-quantum encryption is on by default.** Public keys combine X25519 with ML-KEM-1024, so what somebody records today stays safe from the quantum computers of tomorrow. The price is a longer public key. If yours has fewer than 100 characters, it is an old one without this protection, and you should [replace it](#old-keys).
 
 <a id="symmetric"></a>
 
@@ -175,11 +175,27 @@ The key from a passkey is never written to the browser's storage. It only exists
 
 <!-- also: PQC, Kyber, quantum computer, quantum-safe -->
 
-Below your link is a switch for post-quantum encryption, and it is on by default. Then two methods protect everything that is encrypted for you: X25519, which is well proven, and ML-KEM-1024 (FIPS 203), which also withstands quantum computers. Somebody would have to break both.
+Below your link is a switch for post-quantum encryption, and it is on by default. Then two methods protect everything that is encrypted for you: X25519, which the web has used for many years, and ML-KEM-1024 (FIPS 203), which also withstands quantum computers. Somebody would have to break both.
 
-That matters today already, because messages can be recorded now and decrypted as soon as there are computers that can do it.
+That matters today already, because messages can be recorded now and decrypted as soon as somebody finds a way.
 
 You can turn it off and on at any time. Your secret key or password stays the same, only the link changes. The price is size: a post-quantum public key has about 1.6 KB instead of a few dozen bytes, and so everything that is encrypted for you gets about 1.6 KB longer.
+
+<a id="old-keys"></a>
+
+#### Replace old public keys
+
+<!-- also: NSA, ECC, Curve25519, broken, outdated -->
+
+Before version 1.33, most public keys only used X25519. New ones still do with `--ecc`, or if somebody turns the switch off. You recognize all of them by their length: they have fewer than 100 characters, and post-quantum ones more than 2,500.
+
+Don't rely on X25519 alone any more. In December 2026, the NSA [called for](https://therecord.media/cisa-oncd-nsa-cryptography-warnings-quantum-resistance-guidance) an immediate move to post-quantum methods. It doesn't say that X25519 is broken, and nobody has published an attack. But cryptographers [suspect](https://words.filippo.io/nsa-advisory/) that curves of this size are weaker than everybody thought, and from March 2027, Chrome [no longer trusts](https://blog.google/security/keeping-https-connections-safe-in-chrome/) certificate authorities that use one.
+
+1. Create a new public key with the same password or secret key. In the web app, that is your link with the switch turned on. On the command line, it is `xipher keygen`.
+2. Give it to everybody who has the old one. The old one still works, so ask them to delete it.
+3. Encrypt again whatever you still have for the old one and want to keep secret. That can't help with copies that somebody else has already.
+
+What you encrypt for yourself, with your password or your secret key, has never used X25519. You can leave it as it is.
 
 <a id="web-files"></a>
 
@@ -299,9 +315,6 @@ xipher keygen
 # A random secret key, together with its public key
 xipher keygen --auto
 
-# A short public key without post-quantum protection
-xipher keygen --ecc
-
 # Write the public key to a file
 xipher keygen --public-key-file mykey.xpk
 ```
@@ -310,7 +323,7 @@ xipher keygen --public-key-file mykey.xpk
 | --- | --- | --- |
 | `--auto` | `-a` | Creates a random secret key |
 | `--quantum-safe` | `-q` | Uses X25519 together with ML-KEM-1024 (the default) |
-| `--ecc` | `-e` | Uses only X25519 |
+| `--ecc` | `-e` | Uses only X25519. The public key is short, but [you shouldn't rely on it](#old-keys). |
 | `--public-key-file` | `-p` | Writes the public key to this file. Its name gets `.xpk` at its end. |
 | `--ignore-password-policy` | | Accepts weak passwords |
 
@@ -961,21 +974,27 @@ If the start fails, for example because an identity provider doesn't answer, the
 - **People, in the browser.** `/login` starts the sign-in. If there is more than one identity provider, a page asks which one. After that, a page shows who they are signed in as, and they choose the key they want.
 - **Services, with a token.** A service sends its OpenID Connect token in a header (`Authorization: Bearer …`). XKMS checks it against each identity provider and takes the first one that fits. No browser is involved.
 
+Both use the same endpoints. If the request has a `state`, XKMS seals the key and sends the browser back. Otherwise it answers with JSON.
+
+Each identity provider only gives out the kinds of keys that have a claim in its configuration. Without `claims.group`, for example, nobody gets the key of a group from it, whatever their token says.
+
+For a sign-in in the browser, XKMS uses PKCE (RFC 7636). The code that the identity provider sends back is then useless for everybody who doesn't have a one-time secret from XKMS. Providers that don't know PKCE ignore it. If yours refuses the sign-in because of it, set `use_pkce: false`. The log of XKMS says why a sign-in has failed.
+
+#### Which tokens are good enough
+
+<!-- also: JWS, RS256, signature -->
+
 A token has to be signed, still valid, and made for the `client_id` in the configuration. XKMS learns from the identity provider how it signs its tokens, and accepts all of these:
 
 - **RSA:** RS256, RS384, RS512, PS256, PS384 and PS512, with keys of at least 2048 bits.
 - **Elliptic curves:** ES256, ES384, ES512 and EdDSA (Ed25519).
 - **ML-DSA:** ML-DSA-44, ML-DSA-65 and ML-DSA-87 (RFC 9964). These are made to withstand quantum computers.
 
+If your provider lets you choose, take ML-DSA. The next best are RSA with at least 3072 bits, ES384 and ES512. ES256 and EdDSA use curves of the size that is [in doubt](#old-keys).
+
 A token with ML-DSA is long, and many servers in front of XKMS only take 8 KB for a header. ML-DSA-44 leaves 3.6 KB of that for the claims, and ML-DSA-87 only 1.4 KB. If your tokens are longer, for example because of many groups, allow longer headers there. In nginx, that is `large_client_header_buffers`.
 
 The identity provider can replace its keys at any time. XKMS asks for the new ones as soon as a token needs them, but at most every five seconds, so that a flood of forged tokens doesn't reach the provider. Once the provider has removed a key, XKMS accepts it for five more minutes at most.
-
-For a sign-in in the browser, XKMS uses PKCE (RFC 7636). The code that the identity provider sends back is then useless for everybody who doesn't have a one-time secret from XKMS. Providers that don't know PKCE ignore it. If yours refuses the sign-in because of it, set `use_pkce: false`. The log of XKMS says why a sign-in has failed.
-
-Both use the same endpoints. If the request has a `state`, XKMS seals the key and sends the browser back. Otherwise it answers with JSON.
-
-Each identity provider only gives out the kinds of keys that have a claim in its configuration. Without `claims.group`, for example, nobody gets the key of a group from it, whatever their token says.
 
 <a id="xkms-api-docs"></a>
 
@@ -1056,6 +1075,9 @@ xipher encrypt text \
 ```
 
 `pubkey_path` in the configuration changes `/xpk/`, and `post_quantum` decides which kind of key is served. Websites on other origins can only read the addresses below `/xpk/` and the API description. Everything else is closed to them.
+
+> [!WARNING]
+> **Look for `post_quantum: false` in your configuration.** It was in our example until version 1.32, and with it, all public keys [rely on X25519 alone](#old-keys). Remove that line, and XKMS serves better ones right away. The secret keys stay the same, so everybody can still read what they have.
 
 <a id="xkms-browser"></a>
 
@@ -1570,7 +1592,7 @@ Xipher combines two steps, like most modern encryption. A key exchange agrees on
 
 | Kind of key | Classical security | Quantum security | Public key |
 | --- | --- | --- | --- |
-| X25519 | about 128 bits | none | 35 bytes |
+| X25519 | about 128 bits, but [in doubt](#old-keys) | none | 35 bytes |
 | X25519 with ML-KEM-1024 (default) | about 256 bits | about 230 bits | 1603 bytes |
 
 The public key of a password is 19 bytes longer, because it also says how to get from the password to the key.
@@ -1634,7 +1656,7 @@ Messages from version 1.32.3, which used the counter for small messages as well,
 
 - **Secrecy and integrity.** Every chunk has a tag that is checked before anything of it is used. A changed message is noticed at once, not only at its end.
 - **A new key for every message.** Encryption with a public key uses a new one-time key each time. Somebody who learns the key of one message can't read another one.
-- **Quantum computers.** X25519 alone would fall to Shor's algorithm. Together with ML-KEM-1024, a message stays safe as long as one of the two holds.
+- **Key exchange.** X25519 alone falls to a large quantum computer with Shor's algorithm, and [maybe sooner](#old-keys). Together with ML-KEM-1024, a message stays safe as long as one of the two holds.
 - **Passwords.** Argon2id needs a lot of memory, which slows down graphics cards and special hardware. Weak passwords can be guessed anyway.
 - **Compression.** Its result depends on the content, and with it the size of the ciphertext, as in the CRIME attack.
 

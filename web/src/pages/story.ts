@@ -159,7 +159,7 @@ const security = (link: Link): Html => {
   return html`<section class="band" id="security" data-spy>
 ${head(html`An attacker has to <em>break both.</em>`, 'Two methods protect what others encrypt for you, and they have nothing in common. So there is still one left if somebody ever breaks the other one.')}
 <div class="both glass" data-both data-enter>
-${method('left', 'X25519', 'Proven for many years. Most secure connections on the web use it, too.')}
+${method('left', 'X25519', 'Small and fast. Most secure connections on the web use it, too.')}
 <div class="both-middle"><div class="both-logo" aria-hidden="true">${logo('both')}</div><p class="both-message" aria-hidden="true">${icon('lock')}<code data-both-text="${MESSAGE}">${SEALED.slice(0, MESSAGE.length)}</code></p><p class="both-state" role="status" data-both-state data-none="Nobody else can read your message." data-one="One is broken. Your message is still safe." data-all="Only now could somebody else read it.">Nobody else can read your message.</p></div>
 ${method('right', 'ML-KEM-1024', 'The new standard that also withstands quantum computers (FIPS 203).')}
 </div>
