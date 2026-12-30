@@ -25,7 +25,7 @@ export interface Tab {
   read<T>(expression: string): Promise<T>;
   /** Waits until an expression on the page is true. */
   until<T>(expression: string): Promise<T>;
-  /** Clicks on something as soon as it is at rest and nothing is in front of it. */
+  /** Clicks on something as soon as it is at rest and nothing is in front of it. If it is outside of the window, the page scrolls to it. */
   click(selector: string): Promise<void>;
   type(text: string): Promise<void>;
   /** From now on, the tab is on a phone with this width. */
@@ -134,7 +134,12 @@ export async function launch(): Promise<Browser> {
           const before = find();
           for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
           const middle = find();
-          return !element.disabled && String(before) === String(middle) && element.contains(document.elementFromPoint(...middle)) && middle;
+          // On a slow computer, an animation can take a while to start. Until then, everything seems to be at rest.
+          const isMoving = document.getAnimations().some(({ playState, effect }) => playState === 'running' && effect.getComputedTiming().endTime < Infinity && effect.target.contains(element));
+          if (isMoving || String(before) !== String(middle)) return false;
+          const front = document.elementFromPoint(...middle);
+          if (!front) element.scrollIntoView({ block: 'center', behavior: 'instant' });
+          return !element.disabled && element.contains(front) && middle;
         })()`);
         for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await call('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
       },
