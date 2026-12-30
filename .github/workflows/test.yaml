@@ -5,6 +5,7 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
   workflow_call:
 
 defaults:
@@ -177,12 +178,54 @@ jobs:
           -lxipher -o /tmp/xipher_c_test
         /tmp/xipher_c_test
 
+  # The same as in the release, so that a problem shows up before there is a tag.
+  macos-build:
+    name: macOS Build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-apple-darwin, arch: amd64 }
+          - { target: aarch64-apple-darwin, arch: arm64 }
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Set up Rust
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+        rustup target add "${{ matrix.target }}"
+    - name: Set up macOS cross compiler
+      run: scripts/setup-macos-cross.sh "${{ matrix.target }}" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+    - name: Build CLI and shared library
+      run: |
+        export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME/.cargo/registry/src=registry --remap-path-prefix=$HOME=~"
+        cargo build --manifest-path rust/Cargo.toml -p xipher-cli --profile dist --locked --target "${{ matrix.target }}"
+        cargo build --manifest-path rust/Cargo.toml -p xipher-capi --release --locked --target "${{ matrix.target }}"
+    - name: Check macOS files
+      run: |
+        cp "rust/target/${{ matrix.target }}/release/libxipher.dylib" xipher.dylib
+        zip -j "xipher_darwin_${{ matrix.arch }}.zip" "rust/target/${{ matrix.target }}/dist/xipher"
+        zip -j "xipher-shared-lib_darwin_${{ matrix.arch }}.zip" xipher.dylib rust/crates/xipher-capi/xipher.h
+        python3 scripts/verify-macho.py .
+    - name: Keep the files for a test on a Mac
+      uses: actions/upload-artifact@v7
+      with:
+        name: macos-${{ matrix.arch }}
+        path: xipher*_darwin_*.zip
+        if-no-files-found: error
+        retention-days: 7
+
   action-test:
     name: Action Test
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        # Only runs by hand use a Mac, because GitHub often has none available.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "windows-latest", "macos-latest", "macos-15-intel"]' || '["ubuntu-latest", "windows-latest"]') }}
         version: [1.7.0, 1.13.0, latest]
     steps:
     - name: Checkout

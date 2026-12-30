@@ -29,6 +29,7 @@ https://xipher.org/AGENTS.md instead — this file is about changing the code.
   - `web/test/` — tests for old links, the built site, and the app in a real Chrome.
   - `web/wasm/` — the built Rust WASM and loader glue (not in git).
 - `action/` — GitHub Action wrapper (Node).
+- `scripts/` — what Linux needs to build the files for macOS, and to check them.
 
 ## Commands
 
@@ -101,3 +102,26 @@ chart, and publishes the `xipher` crate. `XIPHER_VERSION` puts the version into 
 under `web/` is not live until a release is tagged and Pages redeploys.
 
 Do not commit generated build output (`dist/`, `web/build/`, `web/wasm/`, `rust/target/`).
+
+### macOS files
+
+GitHub often has no Mac runner available, so nothing that a push, a pull request, or a tag starts may use one. The files for
+macOS are built on Linux: `scripts/setup-macos-cross.sh` sets up the system's clang, the LLD that ships with Rust, and a
+pinned SDK from Apple. Linux cannot start the result, so `scripts/verify-macho.py` reads the files. It fails if parts of a file
+are cut off or in the wrong place, or if one of these is wrong: the architecture, the oldest supported macOS, the libraries it
+needs, the signature, or the install name and the exports of the C library.
+
+The job "macOS Build" in `.github/workflows/test.yaml` does the same on every push, so a problem shows up before there is a
+tag. It keeps its files for a week. To start them on a Mac (`xipher_darwin_amd64.zip` needs an Intel Mac or Rosetta):
+
+```bash
+gh run download <run-id> -n macos-arm64 -D /tmp/macos
+unzip -o /tmp/macos/xipher_darwin_arm64.zip -d /tmp/macos
+/tmp/macos/xipher --version
+```
+
+To test the Action and the released versions on GitHub's own Macs, start the tests by hand:
+
+```bash
+gh workflow run test.yaml
+```

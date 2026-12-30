@@ -122,8 +122,8 @@ jobs:
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, asset_os: linux, asset_arch: amd64, cross: zig, exe: "", python: python3 }
           - { os: ubuntu-latest, target: aarch64-unknown-linux-musl, asset_os: linux, asset_arch: arm64, cross: zig, exe: "", python: python3 }
           - { os: ubuntu-latest, target: armv7-unknown-linux-musleabihf, asset_os: linux, asset_arch: arm, cross: zig, exe: "", python: python3 }
-          - { os: macos-15-intel, target: x86_64-apple-darwin, asset_os: darwin, asset_arch: amd64, cross: native, exe: "", python: python3 }
-          - { os: macos-15, target: aarch64-apple-darwin, asset_os: darwin, asset_arch: arm64, cross: native, exe: "", python: python3 }
+          - { os: ubuntu-latest, target: x86_64-apple-darwin, asset_os: darwin, asset_arch: amd64, cross: macos, exe: "", python: python3 }
+          - { os: ubuntu-latest, target: aarch64-apple-darwin, asset_os: darwin, asset_arch: arm64, cross: macos, exe: "", python: python3 }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, asset_os: windows, asset_arch: amd64, cross: native, exe: ".exe", python: python }
           - { os: windows-11-arm, target: aarch64-pc-windows-msvc, asset_os: windows, asset_arch: arm64, cross: native, exe: ".exe", python: python }
     steps:
@@ -141,6 +141,9 @@ jobs:
         rustup toolchain install stable --profile minimal
         rustup default stable
         rustup target add "${{ matrix.target }}"
+    - name: Set up macOS cross compiler
+      if: matrix.cross == 'macos'
+      run: scripts/setup-macos-cross.sh "${{ matrix.target }}" "$RUNNER_TEMP" >> "$GITHUB_ENV"
     - name: Cache Rust
       uses: actions/cache@v6
       with:
@@ -169,8 +172,8 @@ jobs:
         cargo install cargo-zigbuild --locked
         cargo zigbuild --manifest-path rust/Cargo.toml --profile dist --locked \
           --target "${{ matrix.target }}" -p xipher-cli --bin xipher
-    - name: Build CLI (native)
-      if: matrix.cross == 'native'
+    - name: Build CLI (cargo)
+      if: matrix.cross != 'zig'
       run: |
         set -euo pipefail
         export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME/.cargo/registry/src=registry --remap-path-prefix=$HOME=~"
@@ -196,6 +199,9 @@ jobs:
             for path in sorted(glob.glob(os.path.join(stage, "*"))):
                 z.write(path, os.path.basename(path))
         PY
+    - name: Check macOS files
+      if: matrix.cross == 'macos'
+      run: python3 scripts/verify-macho.py .
     - name: Upload release asset
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -286,8 +292,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, target: x86_64-apple-darwin, asset_os: darwin, asset_arch: amd64, cross: native, python: python3 }
-          - { os: macos-15, target: aarch64-apple-darwin, asset_os: darwin, asset_arch: arm64, cross: native, python: python3 }
+          - { os: ubuntu-latest, target: x86_64-apple-darwin, asset_os: darwin, asset_arch: amd64, cross: macos, python: python3 }
+          - { os: ubuntu-latest, target: aarch64-apple-darwin, asset_os: darwin, asset_arch: arm64, cross: macos, python: python3 }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, asset_os: windows, asset_arch: amd64, cross: native, python: python }
           - { os: windows-11-arm, target: aarch64-pc-windows-msvc, asset_os: windows, asset_arch: arm64, cross: native, python: python }
           - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, asset_os: linux, asset_arch: amd64, cross: zig, python: python3 }
@@ -308,6 +314,9 @@ jobs:
         rustup toolchain install stable --profile minimal
         rustup default stable
         rustup target add "${{ matrix.target }}"
+    - name: Set up macOS cross compiler
+      if: matrix.cross == 'macos'
+      run: scripts/setup-macos-cross.sh "${{ matrix.target }}" "$RUNNER_TEMP" >> "$GITHUB_ENV"
     - name: Cache Rust
       uses: actions/cache@v6
       with:
@@ -336,8 +345,8 @@ jobs:
         cargo install cargo-zigbuild --locked
         cargo zigbuild --manifest-path rust/Cargo.toml --release --locked \
           --target "${{ matrix.target }}" -p xipher-capi
-    - name: Build shared library (native)
-      if: matrix.cross == 'native'
+    - name: Build shared library (cargo)
+      if: matrix.cross != 'zig'
       run: |
         set -euo pipefail
         export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$PWD=. --remap-path-prefix=$HOME/.cargo/registry/src=registry --remap-path-prefix=$HOME=~"
@@ -381,6 +390,9 @@ jobs:
             for path in sorted(glob.glob(os.path.join(stage, "*"))):
                 z.write(path, os.path.basename(path))
         PY
+    - name: Check macOS files
+      if: matrix.cross == 'macos'
+      run: python3 scripts/verify-macho.py .
     - name: Upload release asset
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
