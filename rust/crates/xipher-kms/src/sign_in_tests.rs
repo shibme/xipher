@@ -5,8 +5,13 @@ use crate::config::{
     AuthHeader, ClaimsConfig, Config, CredentialConfig, OIDCProviderConfig, SecretSource,
 };
 use crate::oidc::Authenticator;
-use aws_lc_rs::rsa::{KeyPair, KeySize};
-use aws_lc_rs::signature::{KeyPair as _, RSA_PKCS1_SHA256};
+use crate::token::ALGORITHMS;
+use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::rsa::KeySize;
+use aws_lc_rs::signature::{
+    self, EcdsaKeyPair, EcdsaSigningAlgorithm, Ed25519KeyPair, KeyPair, PqdsaKeyPair,
+    PqdsaSigningAlgorithm, RsaEncoding, RsaKeyPair,
+};
 use axum::Json;
 use axum::body::Body;
 use axum::extract::State;
@@ -23,9 +28,111 @@ use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 use xipher::SecretKey;
 
+type Sign = Box<dyn Fn(&[u8]) -> Vec<u8> + Send + Sync>;
+
+/// A key of an identity provider.
+struct Signer {
+    algorithm: &'static str,
+    /// The part for everybody.
+    public_key: Value,
+    sign: Sign,
+}
+
+impl Signer {
+    fn new(algorithm: &'static str) -> Self {
+        match algorithm {
+            "RS256" => Self::rsa(algorithm, &signature::RSA_PKCS1_SHA256),
+            "RS384" => Self::rsa(algorithm, &signature::RSA_PKCS1_SHA384),
+            "RS512" => Self::rsa(algorithm, &signature::RSA_PKCS1_SHA512),
+            "PS256" => Self::rsa(algorithm, &signature::RSA_PSS_SHA256),
+            "PS384" => Self::rsa(algorithm, &signature::RSA_PSS_SHA384),
+            "PS512" => Self::rsa(algorithm, &signature::RSA_PSS_SHA512),
+            "ES256" => Self::ec(algorithm, &signature::ECDSA_P256_SHA256_FIXED_SIGNING),
+            "ES384" => Self::ec(algorithm, &signature::ECDSA_P384_SHA384_FIXED_SIGNING),
+            "ES512" => Self::ec(algorithm, &signature::ECDSA_P521_SHA512_FIXED_SIGNING),
+            "EdDSA" | "Ed25519" => {
+                let key = Ed25519KeyPair::generate().unwrap();
+                let x = encode(key.public_key());
+                let sign = move |message: &[u8]| key.sign(message).as_ref().to_vec();
+                Self::with(
+                    algorithm,
+                    json!({ "kty": "OKP", "crv": "Ed25519", "x": x }),
+                    sign,
+                )
+            }
+            "ML-DSA-44" => Self::ml_dsa(algorithm, &signature::ML_DSA_44_SIGNING),
+            "ML-DSA-65" => Self::ml_dsa(algorithm, &signature::ML_DSA_65_SIGNING),
+            "ML-DSA-87" => Self::ml_dsa(algorithm, &signature::ML_DSA_87_SIGNING),
+            other => panic!("there is no test for {other}"),
+        }
+    }
+
+    fn with(
+        algorithm: &'static str,
+        mut public_key: Value,
+        sign: impl Fn(&[u8]) -> Vec<u8> + Send + Sync + 'static,
+    ) -> Self {
+        public_key["kid"] = algorithm.into();
+        public_key["use"] = "sig".into();
+        Self {
+            algorithm,
+            public_key,
+            sign: Box::new(sign),
+        }
+    }
+
+    fn rsa(algorithm: &'static str, encoding: &'static dyn RsaEncoding) -> Self {
+        let key = RsaKeyPair::generate(KeySize::Rsa2048).unwrap();
+        let n = encode(key.public_key().modulus().big_endian_without_leading_zero());
+        let e = encode(
+            key.public_key()
+                .exponent()
+                .big_endian_without_leading_zero(),
+        );
+        let sign = move |message: &[u8]| {
+            let mut signature = vec![0; key.public_modulus_len()];
+            key.sign(encoding, &SystemRandom::new(), message, &mut signature)
+                .unwrap();
+            signature
+        };
+        Self::with(algorithm, json!({ "kty": "RSA", "n": n, "e": e }), sign)
+    }
+
+    fn ec(algorithm: &'static str, how: &'static EcdsaSigningAlgorithm) -> Self {
+        let key = EcdsaKeyPair::generate(how).unwrap();
+        let point = &key.public_key().as_ref()[1..];
+        let (x, y) = point.split_at(point.len() / 2);
+        let public_key = json!({ "kty": "EC", "x": encode(x), "y": encode(y) });
+        Self::with(algorithm, public_key, move |message: &[u8]| {
+            let signature = key.sign(&SystemRandom::new(), message).unwrap();
+            signature.as_ref().to_vec()
+        })
+    }
+
+    fn ml_dsa(algorithm: &'static str, how: &'static PqdsaSigningAlgorithm) -> Self {
+        let key = PqdsaKeyPair::generate(how).unwrap();
+        let public_key = json!({ "kty": "AKP", "alg": algorithm, "pub": encode(key.public_key()) });
+        Self::with(algorithm, public_key, move |message: &[u8]| {
+            let mut signature = vec![0; how.signature_len()];
+            key.sign(message, &mut signature).unwrap();
+            signature
+        })
+    }
+
+    fn token(&self, header: &Value, claims: &Value) -> String {
+        let message = format!(
+            "{}.{}",
+            encode(header.to_string()),
+            encode(claims.to_string())
+        );
+        let signature = (self.sign)(message.as_bytes());
+        format!("{message}.{}", encode(signature))
+    }
+}
+
 struct Idp {
     issuer: String,
-    key: KeyPair,
+    keys: Vec<Signer>,
     /// The client secret has to be in the form, not in the header.
     is_picky: bool,
     /// The token for the next sign-in.
@@ -34,18 +141,25 @@ struct Idp {
     requests: Mutex<Vec<(HeaderMap, String)>>,
     /// How often somebody has asked for the public keys.
     key_requests: AtomicUsize,
+    /// How many of the keys everybody can see.
+    public: AtomicUsize,
 }
 
 impl Idp {
     async fn start(is_picky: bool) -> Arc<Self> {
+        Self::start_with(is_picky, &["RS256"]).await
+    }
+
+    async fn start_with(is_picky: bool, algorithms: &[&'static str]) -> Arc<Self> {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let idp = Arc::new(Self {
             issuer: format!("http://{}", listener.local_addr().unwrap()),
-            key: KeyPair::generate(KeySize::Rsa2048).unwrap(),
+            keys: algorithms.iter().map(|name| Signer::new(name)).collect(),
             is_picky,
             token: Mutex::default(),
             requests: Mutex::default(),
             key_requests: AtomicUsize::new(0),
+            public: AtomicUsize::new(algorithms.len()),
         });
         let routes = axum::Router::new()
             .route("/.well-known/openid-configuration", get(discovery))
@@ -69,30 +183,14 @@ impl Idp {
         claims
     }
 
-    fn sign(&self, header: Value, claims: &Value) -> String {
-        let message = format!(
-            "{}.{}",
-            encode(header.to_string()),
-            encode(claims.to_string())
-        );
-        let mut signature = vec![0; self.key.public_modulus_len()];
-        let random = aws_lc_rs::rand::SystemRandom::new();
-        self.key
-            .sign(
-                &RSA_PKCS1_SHA256,
-                &random,
-                message.as_bytes(),
-                &mut signature,
-            )
-            .unwrap();
-        format!("{message}.{}", encode(signature))
+    /// A token from one of the keys.
+    fn token_from(&self, key: &Signer, changes: Value) -> String {
+        let header = json!({ "alg": key.algorithm, "kid": key.algorithm });
+        key.token(&header, &self.claims(changes))
     }
 
     fn token_with(&self, changes: Value) -> String {
-        self.sign(
-            json!({ "alg": "RS256", "kid": "main" }),
-            &self.claims(changes),
-        )
+        self.token_from(&self.keys[0], changes)
     }
 
     fn config(&self, id: &str) -> OIDCProviderConfig {
@@ -146,25 +244,30 @@ async fn start_xkms(providers: Vec<OIDCProviderConfig>, auth_header: &str) -> ax
 
 async fn discovery(State(idp): State<Arc<Idp>>) -> Json<Value> {
     let issuer = &idp.issuer;
+    let mut algorithms: Vec<_> = idp.keys.iter().map(|key| key.algorithm).collect();
+    // XKMS must never accept these two, whatever a provider says.
+    algorithms.extend(["HS256", "none"]);
     Json(json!({
         "issuer": issuer,
         "authorization_endpoint": format!("{issuer}/authorize"),
         "token_endpoint": format!("{issuer}/token"),
         "jwks_uri": format!("{issuer}/jwks"),
-        "id_token_signing_alg_values_supported": ["RS256", "HS256"],
+        "id_token_signing_alg_values_supported": algorithms,
     }))
 }
 
 async fn jwks(State(idp): State<Arc<Idp>>) -> Json<Value> {
     idp.key_requests.fetch_add(1, Ordering::Relaxed);
-    let key = idp.key.public_key();
-    let n = encode(key.modulus().big_endian_without_leading_zero());
-    let e = encode(key.exponent().big_endian_without_leading_zero());
-    // The first key is of a type that XKMS doesn't know. It must not get in the way of the other one.
-    Json(json!({ "keys": [
-        { "kty": "AKP", "kid": "next", "use": "sig", "alg": "ML-DSA-65", "pub": "AAAA" },
-        { "kty": "RSA", "kid": "main", "use": "sig", "n": n, "e": e },
-    ] }))
+    // XKMS can't do anything with these. They must not get in the way of the others.
+    let mut keys = vec![
+        json!({ "kty": "NEW", "kid": "next", "use": "dance", "key_ops": 5 }),
+        json!({ "kty": "RSA", "n": "AAAA" }),
+        json!({ "kty": "AKP", "pub": "AAAA" }),
+        json!("not a key"),
+    ];
+    let public = idp.keys.iter().take(idp.public.load(Ordering::Relaxed));
+    keys.extend(public.map(|key| key.public_key.clone()));
+    Json(json!({ "keys": keys }))
 }
 
 async fn token(
@@ -268,6 +371,7 @@ async fn only_a_good_token_leads_to_a_key() {
 
     let accepted = [
         json!({ "aud": ["other", "xkms"] }),
+        json!({ "exp": now() as f64 + 59.5 }),
         // Clocks are never exactly the same.
         json!({ "nbf": now() + 60, "iat": now() + 60 }),
     ];
@@ -282,11 +386,15 @@ async fn only_a_good_token_leads_to_a_key() {
         json!({ "aud": null }),
         json!({ "aud": [] }),
         json!({ "aud": "other" }),
+        json!({ "aud": { "xkms": "xkms" } }),
         json!({ "iss": null }),
         json!({ "iss": "https://sso.example.com" }),
+        json!({ "iss": [idp.issuer] }),
         json!({ "exp": null }),
         json!({ "exp": now() - 1 }),
+        json!({ "exp": (now() + 60).to_string() }),
         json!({ "nbf": now() + 3600 }),
+        json!({ "nbf": "now" }),
     ];
     for changes in refused {
         assert_eq!(
@@ -305,32 +413,72 @@ async fn only_a_good_token_leads_to_a_key() {
         idp.claims(json!({ "email": "eve@example.com" }))
             .to_string(),
     );
+    let sign = |header: Value| idp.keys[0].token(&header, &claims);
+    // Some programs write null for what they don't have.
+    let empty = sign(json!({ "alg": "RS256", "kid": null, "crit": null, "b64": null }));
+    assert_eq!(post("user", &empty).await.0, 200);
     let forged = [
         (
             "signed by somebody else",
-            stranger.sign(json!({ "alg": "RS256", "kid": "main" }), &claims),
+            idp.token_from(&stranger.keys[0], json!({})),
         ),
         ("changed afterwards", format!("{head}.{eve}.{signature}")),
+        ("without a signature", format!("{head}.{eve}.")),
         (
             "an unknown key",
-            idp.sign(json!({ "alg": "RS256", "kid": "other" }), &claims),
+            sign(json!({ "alg": "RS256", "kid": "other" })),
         ),
         (
             "another algorithm",
-            idp.sign(json!({ "alg": "RS384", "kid": "main" }), &claims),
+            sign(json!({ "alg": "RS384", "kid": "RS256" })),
+        ),
+        ("no algorithm", sign(json!({ "kid": "RS256" }))),
+        (
+            "an unknown extension",
+            sign(json!({ "alg": "RS256", "kid": "RS256", "crit": ["exp"], "exp": 1 })),
         ),
         (
-            "no algorithm",
-            idp.sign(json!({ "alg": "none", "kid": "main" }), &claims),
-        ),
-        (
-            "a shared secret",
-            idp.sign(json!({ "alg": "HS256", "kid": "main" }), &claims),
+            "no Base64",
+            sign(json!({ "alg": "RS256", "kid": "RS256", "b64": false })),
         ),
         ("no token at all", "a.b.c".into()),
     ];
     for (what, token) in forged {
         assert_eq!(post("user", &token).await.0, 401, "{what}");
+    }
+}
+
+#[tokio::test]
+async fn every_algorithm_leads_to_a_key() {
+    let names = ALGORITHMS.each_ref().map(|algorithm| algorithm.name);
+    let idp = Idp::start_with(false, &names).await;
+    let xkms = start_xkms(vec![idp.config("corp")], "").await;
+    let claims = idp.claims(json!({}));
+    let ask = async |token: &str| {
+        send(&xkms, "POST", "/api/v1/credential/user", token)
+            .await
+            .0
+    };
+    for key in &idp.keys {
+        let name = key.algorithm;
+        let good = idp.token_from(key, json!({}));
+        assert_eq!(ask(&good).await, 200, "{name}");
+        // Without the name of the key, XKMS has to find it.
+        assert_eq!(ask(&key.token(&json!({ "alg": name }), &claims)).await, 200);
+
+        // The signature is only good for what was signed.
+        let (message, signature) = good.rsplit_once('.').unwrap();
+        let mut signature = URL_SAFE_NO_PAD.decode(signature).unwrap();
+        signature[7] ^= 1;
+        assert_eq!(ask(&format!("{message}.{}", encode(signature))).await, 401);
+
+        // Nobody can take a signature for one of another kind. Only Ed25519 has two names.
+        for other in names.into_iter().chain(["HS256", "none", "ES256K"]) {
+            let is_same = [name, other].iter().all(|name| name.starts_with("Ed"));
+            let expected = if is_same || other == name { 200 } else { 401 };
+            let token = key.token(&json!({ "alg": other, "kid": name }), &claims);
+            assert_eq!(ask(&token).await, expected, "{name} as {other}");
+        }
     }
 }
 
@@ -345,6 +493,23 @@ async fn nobody_waits_for_another_provider() {
     }
     assert_eq!(first.key_requests.load(Ordering::Relaxed), 0);
     assert_eq!(second.key_requests.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn a_provider_can_replace_its_keys() {
+    let idp = Idp::start_with(false, &["RS256", "ML-DSA-44"]).await;
+    let xkms = start_xkms(vec![idp.config("corp")], "").await;
+    let ask = async |key: &Signer| {
+        let token = idp.token_from(key, json!({}));
+        send(&xkms, "POST", "/api/v1/credential/user", &token)
+            .await
+            .0
+    };
+    let [old, new] = &idp.keys[..] else { panic!() };
+    idp.public.store(1, Ordering::Relaxed);
+    assert_eq!((ask(old).await, ask(new).await), (200, 401));
+    idp.public.store(2, Ordering::Relaxed);
+    assert_eq!((ask(new).await, ask(old).await), (200, 200));
 }
 
 #[tokio::test]

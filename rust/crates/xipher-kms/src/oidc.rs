@@ -1,11 +1,9 @@
 use crate::config::OIDCProviderConfig;
 use crate::credential::{ENTITY_GROUP, ENTITY_SERVICE, ENTITY_USER};
 use crate::security::lock;
+use crate::token::{ALGORITHMS, Algorithm, Token, string_claim, string_slice_claim};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use jsonwebtoken::dangerous::insecure_decode_claims;
-use jsonwebtoken::jwk::JwkSet;
-use jsonwebtoken::{Algorithm, AlgorithmFamily, DecodingKey, Validation, decode, decode_header};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -15,8 +13,6 @@ use std::time::{Duration, Instant};
 
 /// An identity provider that doesn't answer in this time must not block a start, or a request, forever.
 const PROVIDER_TIMEOUT: Duration = Duration::from_secs(15);
-/// Clocks are never exactly the same, so a token may seem to come from the near future.
-const CLOCK_DIFFERENCE: u64 = 5 * 60;
 
 /// Somebody can have more than one, and each of them has its own key.
 #[derive(Serialize)]
@@ -36,6 +32,12 @@ struct Discovery {
     id_token_signing_alg_values_supported: Vec<String>,
 }
 
+/// The public keys of a provider. If XKMS doesn't know the type of one of them, the others still work.
+#[derive(Deserialize)]
+struct KeySet {
+    keys: Vec<Value>,
+}
+
 pub struct Authenticator {
     pub cfg: OIDCProviderConfig,
     pub authorization_endpoint: String,
@@ -44,8 +46,8 @@ pub struct Authenticator {
     /// How the provider calls itself in its tokens.
     issuers: Vec<String>,
     /// How the provider signs its tokens.
-    algorithms: Vec<Algorithm>,
-    jwks: Mutex<Option<(JwkSet, Instant)>>,
+    algorithms: Vec<&'static Algorithm>,
+    keys: Mutex<Option<(Vec<Value>, Instant)>>,
     client_secret: String,
     /// The provider doesn't take the client secret from the header.
     wants_secret_in_form: AtomicBool,
@@ -132,23 +134,21 @@ impl Authenticator {
             // Google writes it both ways.
             issuers.push("accounts.google.com".into());
         }
-        let mut algorithms: Vec<Algorithm> = disc
-            .id_token_signing_alg_values_supported
-            .iter()
-            .filter_map(|name| name.parse().ok())
-            // For these, the client secret would be the key. XKMS only trusts keys that nobody but the provider has.
-            .filter(|algorithm: &Algorithm| algorithm.family() != AlgorithmFamily::Hmac)
-            .collect();
-        if algorithms.is_empty() {
-            let names = disc.id_token_signing_alg_values_supported.join(", ");
+        let mut names = disc.id_token_signing_alg_values_supported;
+        if !ALGORITHMS.iter().any(|a| names.iter().any(|n| n == a.name)) {
             if !names.is_empty() {
                 eprintln!(
-                    "Warning: provider {:?} signs its tokens with {names}. XKMS can't check that, only RS256 to RS512, PS256 to PS512, ES256, ES384 and EdDSA.",
-                    cfg.name
+                    "Warning: provider {:?} signs its tokens with {}. XKMS can only check {}.",
+                    cfg.name,
+                    names.join(", "),
+                    ALGORITHMS.each_ref().map(|a| a.name).join(", ")
                 );
             }
-            algorithms.push(Algorithm::RS256);
+            // Every provider has to know this one.
+            names = vec!["RS256".into()];
         }
+        let is_expected = |algorithm: &&Algorithm| names.iter().any(|name| name == algorithm.name);
+        let algorithms = ALGORITHMS.iter().filter(is_expected).collect();
         Self {
             cfg,
             authorization_endpoint: disc.authorization_endpoint,
@@ -156,7 +156,7 @@ impl Authenticator {
             jwks_uri: disc.jwks_uri,
             issuers,
             algorithms,
-            jwks: Mutex::new(None),
+            keys: Mutex::new(None),
             client_secret,
             wants_secret_in_form: AtomicBool::new(false),
             scopes,
@@ -266,103 +266,42 @@ impl Authenticator {
             .map_err(|e| format!("token exchange: {}", explain(e)))
     }
 
-    async fn fetch_jwks(&self) -> Result<JwkSet, String> {
-        let resp = self
-            .http
-            .get(&self.jwks_uri)
-            .send()
-            .await
-            .map_err(|e| format!("fetching jwks: {e}"))?;
-        if !resp.status().is_success() {
-            return Err(format!("fetching jwks: status {}", resp.status()));
-        }
-        resp.json::<JwkSet>()
-            .await
-            .map_err(|e| format!("fetching jwks: {e}"))
+    async fn fetch_keys(&self) -> Result<Vec<Value>, String> {
+        let answer = self.http.get(&self.jwks_uri).send().await;
+        let answer = answer.and_then(|answer| answer.error_for_status());
+        let keys = match answer {
+            Ok(answer) => answer.json::<KeySet>().await,
+            Err(e) => Err(e),
+        };
+        keys.map(|set| set.keys)
+            .map_err(|e| format!("fetching the keys of the provider: {}", explain(e)))
     }
 
-    async fn jwks(&self, force_refresh: bool) -> Result<JwkSet, String> {
+    async fn keys(&self, force_refresh: bool) -> Result<Vec<Value>, String> {
         if !force_refresh
-            && let Some((set, at)) = lock(&self.jwks).as_ref()
+            && let Some((keys, at)) = lock(&self.keys).as_ref()
             && at.elapsed().as_secs() < 300
         {
-            return Ok(set.clone());
+            return Ok(keys.clone());
         }
-        let set = self.fetch_jwks().await?;
-        *lock(&self.jwks) = Some((set.clone(), Instant::now()));
-        Ok(set)
+        let keys = self.fetch_keys().await?;
+        *lock(&self.keys) = Some((keys.clone(), Instant::now()));
+        Ok(keys)
     }
 
-    fn verify_with_jwks(
-        &self,
-        raw_id_token: &str,
-        header: &jsonwebtoken::Header,
-        jwks: &JwkSet,
-    ) -> Result<Map<String, Value>, String> {
-        let candidates: Vec<&jsonwebtoken::jwk::Jwk> = jwks
-            .keys
-            .iter()
-            .filter(|k| match &header.kid {
-                Some(kid) => k.common.key_id.as_deref() == Some(kid.as_str()),
-                None => true,
-            })
-            .collect();
-        if candidates.is_empty() {
-            return Err("verifying id token: no matching jwk".into());
-        }
-        let mut last_err = String::new();
-        for jwk in candidates {
-            let key = match DecodingKey::from_jwk(jwk) {
-                Ok(k) => k,
-                Err(e) => {
-                    last_err = format!("verifying id token: {e}");
-                    continue;
-                }
-            };
-            let mut validation = Validation::new(header.alg);
-            validation.set_issuer(&self.issuers);
-            validation.set_audience(&[self.cfg.client_id.as_str()]);
-            // Without this, a token that doesn't say who it is for would be good enough. Some providers give such tokens
-            // to every application.
-            validation.set_required_spec_claims(&["exp", "iss", "aud"]);
-            validation.validate_nbf = true;
-            validation.leeway = CLOCK_DIFFERENCE;
-            // But no token is good for longer than it says.
-            validation.reject_tokens_expiring_in_less_than = CLOCK_DIFFERENCE;
-            match decode::<Value>(raw_id_token, &key, &validation) {
-                Ok(data) => {
-                    let Value::Object(map) = data.claims else {
-                        return Err("parsing claims: expected object".into());
-                    };
-                    return Ok(map);
-                }
-                Err(e) => last_err = format!("verifying id token: {e}"),
-            }
-        }
-        Err(last_err)
-    }
-
+    /// Returns what a token says, but only if all of it is right. The order matters: a token that is too old or for
+    /// somebody else must not make XKMS ask the provider for its keys.
     pub async fn verify(&self, raw_id_token: &str) -> Result<Map<String, Value>, String> {
-        let header = decode_header(raw_id_token).map_err(|e| format!("verifying id token: {e}"))?;
-        if !self.algorithms.contains(&header.alg) {
-            return Err("verifying id token: the provider doesn't use this algorithm".into());
-        }
-        // Nothing is certain about these claims yet. They only tell which provider to ask, so that the others aren't
-        // bothered, and nobody waits for one that is down.
-        let claims: Map<String, Value> =
-            insecure_decode_claims(raw_id_token).map_err(|e| format!("verifying id token: {e}"))?;
-        if !self.issuers.contains(&string_claim(&claims, "iss")) {
-            return Err("verifying id token: it comes from another provider".into());
-        }
-        let jwks = self.jwks(false).await?;
-        match self.verify_with_jwks(raw_id_token, &header, &jwks) {
-            Ok(claims) => Ok(claims),
-            Err(first_err) => {
-                // Key rotation: refresh the JWKS once and retry before failing.
-                let fresh = self.jwks(true).await?;
-                self.verify_with_jwks(raw_id_token, &header, &fresh)
-                    .map_err(|_| first_err)
-            }
+        let token = Token::read(raw_id_token).ok_or("this isn't a signed token")?;
+        token.check_claims(&self.issuers, &self.cfg.client_id)?;
+        let algorithm = token.algorithm(&self.algorithms)?;
+        let is_real =
+            |keys: Vec<Value>| keys.iter().any(|key| token.is_signed_with(algorithm, key));
+        // If no key fits, the provider may have a new one.
+        if is_real(self.keys(false).await?) || is_real(self.keys(true).await?) {
+            Ok(token.into_claims())
+        } else {
+            Err("the token isn't signed with a key of the provider".into())
         }
     }
 
@@ -394,23 +333,4 @@ pub async fn verify_any(
         }
     }
     Err(last_err.unwrap_or_else(|| "no providers configured".into()))
-}
-
-pub fn string_claim(claims: &Map<String, Value>, key: &str) -> String {
-    claims
-        .get(key)
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string()
-}
-
-pub fn string_slice_claim(claims: &Map<String, Value>, key: &str) -> Vec<String> {
-    match claims.get(key) {
-        Some(Value::Array(arr)) => arr
-            .iter()
-            .filter_map(|v| v.as_str().map(|s| s.to_string()))
-            .collect(),
-        Some(Value::String(s)) => vec![s.clone()],
-        _ => Vec::new(),
-    }
 }

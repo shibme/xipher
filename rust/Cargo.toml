@@ -43,8 +43,8 @@ url = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync"] }
 axum = "0.8"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "blocking", "form"] }
-# Without one of its two features for cryptography, it compiles, but panics at the first token.
-jsonwebtoken = { version = "12", features = ["aws_lc_rs"] }
+# reqwest uses it for TLS anyway.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 wasm-bindgen = "0.2"
 libc = "0.2"
 chrono = "0.4"

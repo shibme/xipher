@@ -5,7 +5,7 @@ use crate::credential::{
     secret_key_from_seed,
 };
 use crate::memory;
-use crate::oidc::{Authenticator, Identity, string_claim, string_slice_claim, verify_any};
+use crate::oidc::{Authenticator, Identity, verify_any};
 use crate::pages::{self, explain_errors};
 use crate::routes::{
     API_CATALOG, CALLBACK, CANCEL, CREDENTIAL_GROUP, CREDENTIAL_SERVICE, CREDENTIAL_USER, DOCS,
@@ -17,6 +17,7 @@ use crate::security::{
 };
 use crate::seed::{fingerprint, read_seed};
 use crate::sign_ins::{SignIn, SignIns};
+use crate::token::{string_claim, string_slice_claim};
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, RawQuery, State};

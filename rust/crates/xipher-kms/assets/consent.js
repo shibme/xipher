@@ -13,7 +13,10 @@ async function getKey({ kind, id }, remember) {
     return wait(['Going back to ', 'Xipher'], { go: () => location.assign(redirect) });
   }
   show();
-  if ([400, 401].includes(answer.status)) end('clock', 'This sign-in is over', 'Every sign-in works once, and for 15 minutes. Go back to Xipher and start again.');
+  // XKMS explains its answers in plain text, and a server in front of it uses HTML or nothing.
+  const isFromXkms = answer.headers?.get('content-type')?.startsWith('text/plain');
+  if (isFromXkms && [400, 401].includes(answer.status)) end('clock', 'This sign-in is over', 'Every sign-in works once, and for 15 minutes. Go back to Xipher and start again.');
+  else if ([400, 413, 431].includes(answer.status)) end('warning', 'Your token is too long', 'You are signed in, but a server in front of XKMS doesn’t let your token through. An administrator can allow longer headers there.');
   else say(answer.status === 403 ? 'XKMS doesn’t give out a key for this identity.' : 'XKMS doesn’t answer. Try it again in a moment.');
 }
 
