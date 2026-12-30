@@ -412,8 +412,7 @@ async fn root_home_and_login_redirect() {
     let body = res.into_body().collect().await.unwrap().to_bytes();
     let text = String::from_utf8_lossy(&body);
     for want in [
-        "window.__XKMS_HOME__=",
-        "\"defaultXipherURL\":\"https://xipher.org/app\"",
+        "const XKMS = {\"defaultXipherURL\":\"https://xipher.org/app\"",
         "\"providerURL\":\"https://xkms.example.com/login\"",
         "\"pubKeyPath\":\"/xpk/\"",
         "\"id\":\"test-provider\"",
@@ -436,6 +435,102 @@ async fn root_home_and_login_redirect() {
         res.headers().get(header::LOCATION).unwrap(),
         "/login?xpk=XPK_test"
     );
+}
+
+/// Opens an address like a browser does. Returns the status, what the page may do, and the page.
+async fn browse(app: &axum::Router, address: &str) -> (u16, String, String) {
+    let request = Request::builder()
+        .uri(address)
+        .header(
+            header::ACCEPT,
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        )
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let policy = &response.headers()[header::CONTENT_SECURITY_POLICY];
+    let (status, policy) = (response.status().as_u16(), policy.to_str().unwrap().into());
+    let page = response.into_body().collect().await.unwrap().to_bytes();
+    (status, policy, String::from_utf8(page.to_vec()).unwrap())
+}
+
+fn server_with_pages(auth_header: &str) -> axum::Router {
+    let mut cfg = test_cfg();
+    cfg.xipher_home_url = "https://xipher.org".into();
+    if auth_header != "Authorization" {
+        cfg.auth_header.r#type = "custom".into();
+        cfg.auth_header.name = auth_header.into();
+    }
+    let auths = ["Corp", "</script><script>alert(1)</script>"].map(|name| {
+        let mut provider = test_provider();
+        provider.name = name.into();
+        Authenticator::test_auth(provider)
+    });
+    Arc::new(Server::test_server(cfg, auths.into(), vec![1u8; 64])).router()
+}
+
+#[tokio::test]
+async fn pages_only_run_their_own_code() {
+    let app = server_with_pages("Authorization");
+    let key = xipher::SecretKey::new().unwrap().public_key(false).unwrap();
+    let login = format!(
+        "/login?xpk={}&xcb=https://xipher.org&state=%3C/script%3E",
+        key.try_to_string().unwrap()
+    );
+    let mut nonces = std::collections::HashSet::new();
+    for (address, expected) in [
+        ("/", 200),
+        (&login, 200),
+        ("/consent", 200),
+        ("/login", 400),
+        ("/nowhere", 404),
+    ] {
+        let (status, policy, page) = browse(&app, address).await;
+        assert_eq!(status, expected, "{address}");
+        assert!(page.starts_with("<!DOCTYPE html>"), "{address}");
+        let (_, rest) = policy.split_once("'nonce-").unwrap();
+        let (nonce, _) = rest.split_once('\'').unwrap();
+        assert!(nonces.insert(nonce.to_string()), "{address} has an old one");
+        for tag in ["script", "style"] {
+            let allowed = format!("<{tag} nonce=\"{nonce}\">");
+            assert_eq!(page.matches(&allowed).count(), 1, "{address}");
+            assert_eq!(page.matches(&format!("<{tag}")).count(), 1, "{address}");
+            assert_eq!(page.matches(&format!("</{tag}")).count(), 1, "{address}");
+        }
+        assert!(policy.starts_with("default-src 'none';") && !policy.contains("unsafe"));
+        assert!(!page.contains(" style=") && !page.contains(" onclick="));
+    }
+}
+
+#[tokio::test]
+async fn people_get_an_explanation_and_programs_get_text() {
+    let app = server_with_pages("Authorization");
+    let address = "/callback?code=a&state=b";
+    let (status, _, page) = browse(&app, address).await;
+    assert_eq!(status, 400);
+    assert!(page.contains("<h1>This sign-in is over</h1>"));
+    assert!(page.contains("invalid or expired state"));
+
+    let request = Request::builder()
+        .uri(address)
+        .body(axum::body::Body::empty());
+    let response = app.oneshot(request.unwrap()).await.unwrap();
+    assert_eq!(response.status(), 400);
+    let kind = &response.headers()[header::CONTENT_TYPE];
+    assert_eq!(kind, "text/plain; charset=utf-8");
+    let text = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(text, "invalid or expired state\n");
+}
+
+#[tokio::test]
+async fn the_page_sends_the_token_where_xkms_looks_for_it() {
+    for (name, expected) in [
+        ("Authorization", r#""header":["Authorization","Bearer "]"#),
+        ("X-Sign-In", r#""header":["X-Sign-In",""]"#),
+    ] {
+        let (_, _, page) = browse(&server_with_pages(name), "/consent").await;
+        assert!(page.contains(expected), "{name}");
+    }
 }
 
 #[test]

@@ -6,13 +6,14 @@ use crate::credential::{
 };
 use crate::memory;
 use crate::oidc::{Authenticator, string_claim, string_slice_claim, verify_any};
+use crate::pages::{self, explain_errors};
 use crate::routes::{
     API_CATALOG, CALLBACK, CANCEL, CONSENT, CREDENTIAL_GROUP, CREDENTIAL_SERVICE, CREDENTIAL_USER,
     DOCS, DOCS_ASSET, FAVICON_ICO, FAVICON_SVG, HEALTH, LOGIN, OPENAPI, ROOT, public_key_route,
 };
 use crate::security::{
-    DEFAULT_CSP, allow_public_cors, clean_path_redirect, html_response, nonce_b64, path_redirect,
-    redirect, response, script_safe_json, text_error,
+    DEFAULT_CSP, allow_public_cors, clean_path_redirect, html_response, path_redirect, redirect,
+    response, text_error,
 };
 use crate::seed::{fingerprint, read_seed};
 use axum::Router;
@@ -214,6 +215,7 @@ impl Server {
             .method_not_allowed_fallback(handle_method_not_allowed)
             .fallback(handle_fallback)
             .with_state(self)
+            .layer(axum::middleware::from_fn(explain_errors))
             .layer(axum::middleware::from_fn(security_headers))
     }
 }
@@ -413,9 +415,6 @@ async fn handle_root(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) -> R
 }
 
 async fn handle_home(s: Arc<Server>) -> Response {
-    let Ok(nonce) = nonce_b64() else {
-        return text_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error");
-    };
     let provider_url = match s.xkms_provider_url() {
         Ok(u) => u,
         Err(_) => {
@@ -461,28 +460,12 @@ async fn handle_home(s: Arc<Server>) -> Response {
             },
         });
     }
-    let data = HomeData {
+    pages::HOME.render(&HomeData {
         default_xipher_url: s.cfg.xipher_home_url.clone(),
         provider_url,
         pub_key_path: s.cfg.pubkey_path.clone(),
         providers,
-    };
-    let home_json = serde_json::to_vec(&data).unwrap_or_else(|_| b"{}".to_vec());
-    let inject = format!(
-        "<script nonce=\"{nonce}\">window.__XKMS_HOME__={};</script>\n",
-        script_safe_json(&home_json)
-    );
-    let page = String::from_utf8_lossy(assets::HOME_PAGE).replacen(
-        "<script>",
-        &format!("<script nonce=\"{nonce}\">"),
-        1,
-    );
-    let csp = format!(
-        "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-    );
-    let mut body = inject.into_bytes();
-    body.extend_from_slice(page.as_bytes());
-    html_response(StatusCode::OK, body, &csp)
+    })
 }
 
 async fn handle_login(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) -> Response {
@@ -533,58 +516,24 @@ async fn handle_login(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) -> 
 }
 
 async fn handle_login_selector(s: Arc<Server>, xpk: &str, xst: &str, xcb: &str) -> Response {
-    let Ok(nonce) = nonce_b64() else {
-        return text_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error");
-    };
     #[derive(Serialize)]
-    struct P {
-        name: String,
-    }
-    let providers: Vec<P> = s
-        .auths
-        .iter()
-        .map(|a| P {
-            name: a.cfg.name.clone(),
-        })
-        .collect();
-    let providers_json = serde_json::to_vec(&providers).unwrap_or_else(|_| b"[]".to_vec());
-    let mut params = Vec::new();
-    params.push((PARAM_XPK, xpk));
-    if !xst.is_empty() {
-        params.push((PARAM_ST, xst));
-    }
-    params.push((PARAM_XCB, xcb));
-    let params_str = encode_pairs(&params);
-    let params_json =
-        serde_json::to_vec(&Value::String(params_str)).unwrap_or_else(|_| b"\"\"".to_vec());
-    #[derive(Serialize)]
-    struct LoginData {
-        #[serde(rename = "redirectDelay")]
+    #[serde(rename_all = "camelCase")]
+    struct LoginData<'a> {
+        providers: Vec<&'a str>,
+        params: String,
         redirect_delay: i64,
         remember: bool,
     }
-    let login_json = serde_json::to_vec(&LoginData {
+    let mut params = vec![(PARAM_XPK, xpk), (PARAM_XCB, xcb)];
+    if !xst.is_empty() {
+        params.push((PARAM_ST, xst));
+    }
+    pages::LOGIN.render(&LoginData {
+        providers: s.auths.iter().map(|a| a.cfg.name.as_str()).collect(),
+        params: encode_pairs(&params),
         redirect_delay: s.cfg.login.redirect_delay,
         remember: s.cfg.login.remember,
     })
-    .unwrap_or_else(|_| b"{}".to_vec());
-    let inject = format!(
-        "<script nonce=\"{nonce}\">window.__XKMS_PROVIDERS__={};window.__XKMS_PARAMS__={};window.__XKMS_LOGIN__={};</script>\n",
-        script_safe_json(&providers_json),
-        script_safe_json(&params_json),
-        script_safe_json(&login_json)
-    );
-    let page = String::from_utf8_lossy(assets::LOGIN_PAGE).replacen(
-        "<script>",
-        &format!("<script nonce=\"{nonce}\">"),
-        1,
-    );
-    let csp = format!(
-        "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-    );
-    let mut body = inject.into_bytes();
-    body.extend_from_slice(page.as_bytes());
-    html_response(StatusCode::OK, body, &csp)
 }
 
 async fn handle_callback(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) -> Response {
@@ -629,42 +578,36 @@ async fn handle_callback(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) 
 }
 
 async fn handle_consent(State(s): State<Arc<Server>>) -> Response {
-    let Ok(nonce) = nonce_b64() else {
-        return text_error(StatusCode::INTERNAL_SERVER_ERROR, "internal error");
-    };
     #[derive(Serialize)]
-    struct ClaimsInfo {
-        user: String,
-        group: String,
-        service: String,
+    struct ClaimsInfo<'a> {
+        user: &'a str,
+        group: &'a str,
+        service: &'a str,
     }
-    let mut provider_claims: BTreeMap<String, ClaimsInfo> = BTreeMap::new();
-    for a in &s.auths {
-        provider_claims.insert(
-            a.cfg.name.clone(),
-            ClaimsInfo {
-                user: a.cfg.claims.user.clone(),
-                group: a.cfg.claims.group.clone(),
-                service: a.cfg.claims.service.clone(),
-            },
-        );
+    #[derive(Serialize)]
+    struct ConsentData<'a> {
+        /// The names of the claims, for each provider.
+        claims: BTreeMap<&'a str, ClaimsInfo<'a>>,
+        /// The header for the token, and what has to be before it.
+        header: (String, &'a str),
     }
-    let claims_json = serde_json::to_vec(&provider_claims).unwrap_or_else(|_| b"{}".to_vec());
-    let inject = format!(
-        "<script nonce=\"{nonce}\">window.__XKMS_PROVIDER_CLAIMS__={};</script>\n",
-        script_safe_json(&claims_json)
-    );
-    let page = String::from_utf8_lossy(assets::CONSENT_PAGE).replacen(
-        "<script>",
-        &format!("<script nonce=\"{nonce}\">"),
-        1,
-    );
-    let csp = format!(
-        "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
-    );
-    let mut body = inject.into_bytes();
-    body.extend_from_slice(page.as_bytes());
-    html_response(StatusCode::OK, body, &csp)
+    let claims = s.auths.iter().map(|a| {
+        let claims = &a.cfg.claims;
+        let info = ClaimsInfo {
+            user: &claims.user,
+            group: &claims.group,
+            service: &claims.service,
+        };
+        (a.cfg.name.as_str(), info)
+    });
+    let is_bearer = s.cfg.auth_header.r#type == AUTH_HEADER_BEARER;
+    pages::CONSENT.render(&ConsentData {
+        claims: claims.collect(),
+        header: (
+            s.cfg.auth_header_name(),
+            if is_bearer { "Bearer " } else { "" },
+        ),
+    })
 }
 
 async fn handle_credential_user(

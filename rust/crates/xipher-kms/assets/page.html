@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{title} · Xipher KMS</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<style nonce="{nonce}">
+{style}</style>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true"><defs>
+<linearGradient id="colors" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="18" y2="18"><stop offset=".25" stop-color="#00ddff"/><stop offset=".75" stop-color="#0044ff"/></linearGradient>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+<symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.2l3.4 2"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5v-3a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/></symbol>
+<symbol id="group" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.6"/><path d="M2.5 19.5c.6-3.5 3.2-5.3 6.5-5.3s5.9 1.8 6.5 5.3M16 5.2a3.6 3.6 0 0 1 0 6.6M18 14.6c1.9.8 3.1 2.4 3.5 4.9"/></symbol>
+<symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4.5"/><path d="m11.3 12.3 8.2-8.3M16 7.5l3 3M13.5 10l2 2"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+<symbol id="service" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/><circle cx="12" cy="12" r="6.6"/></symbol>
+<symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></symbol>
+<symbol id="warning" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4zM12 10v4.2M12 16.8h.01"/></symbol>
+</defs></svg>
+<div class="letters" aria-hidden="true"></div>
+<main class="card">
+<div class="brand"><svg class="logo" viewBox="2 2 16 16" aria-hidden="true"><path class="left" d="M2 2H7L10 7H10.25V8.016A2 2 0 0 0 9.23 11.85L8 18H2L6 10Z"/><path class="right" d="M10 7L13 2H18L14 10L18 18H12L10.77 11.85A2 2 0 0 0 10 8Z"/></svg>Xipher KMS</div>
+<div class="step">
+{content}</div>
+<div class="wait" hidden>
+<div class="ring" aria-hidden="true"><svg class="circle" viewBox="0 0 104 104"><circle cx="52" cy="52" r="48"/><circle cx="52" cy="52" r="48" pathLength="100"/></svg><svg class="logo" viewBox="2 2 16 16"><path d="M2 2H7L10 7L13 2H18L14 10L18 18H12L10.77 11.85A2 2 0 1 0 9.23 11.85L8 18H2L6 10Z"/></svg></div>
+<h1 tabindex="-1"></h1>
+<div class="actions" hidden><button type="button" class="button" data-do="back"></button><button type="button" class="button primary" data-do="now">Continue</button></div>
+</div>
+</main>
+<footer class="foot"><a href="/docs">API reference</a><a href="/openapi.json">OpenAPI</a></footer>
+<script nonce="{nonce}">
+const XKMS = {data};
+{common}
+{script}</script>
+</body>
+</html>

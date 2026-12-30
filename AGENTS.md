@@ -15,7 +15,8 @@ https://xipher.org/AGENTS.md instead — this file is about changing the code.
   - `rust/crates/xipher-cli/` — the `xipher` binary and CLI commands.
   - `rust/crates/xipher-kms/` — XKMS server (`src/server.rs` route table, `src/config.rs` schema,
     `src/credential.rs` derivation, `src/seed.rs` master seed, `assets/openapi.json`; docs UI embedded from
-    `assets/rapidoc/`).
+    `assets/rapidoc/`). `src/pages.rs` puts the pages for people together: `assets/page.*` is what all have in common, and
+    `home`, `login`, `consent` and `problem` are the pages.
   - `rust/crates/xipher-wasm/` — WASM entry points and `loader.js`.
   - `rust/crates/xipher-capi/` — C shared-library entry points and `xipher.h`.
 - `testdata/compat/vectors.json` — Go-generated compatibility vectors consumed by Go and Rust tests.

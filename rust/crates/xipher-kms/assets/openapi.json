@@ -18,7 +18,7 @@
     { "name": "health", "description": "Liveness." },
     { "name": "credential", "description": "Authenticated credential issuance." },
     { "name": "public-key", "description": "Unauthenticated public-key directory." },
-    { "name": "browser-flow", "description": "Pages used by the credential-provider (OAuth-shaped) flow." },
+    { "name": "browser-flow", "description": "Pages used by the credential-provider (OAuth-shaped) flow. A browser (`Accept: text/html`) gets an error as a page, and everybody else gets it as text." },
     { "name": "docs", "description": "Interactive reference and machine-readable contract." }
   ],
   "paths": {

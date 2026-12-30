@@ -3,112 +3,106 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xipher KMS · API</title>
+<title>API reference · Xipher KMS</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="service-desc" type="application/openapi+json" href="/openapi.json" title="XKMS OpenAPI contract">
 <style>
 :root {
-  --brand-2: #0044ff;
-  --bg-color: #eef2f7;
-  --surface-color: #ffffff;
-  --text-color: #1c2430;
-  --text-muted: #5a6677;
-  --border-color: #d7dee8;
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  color-scheme: light;
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #0b0e14);
+  --surface: light-dark(#f4f6fa, #121722);
+  --line: light-dark(rgb(14 38 84 / 0.11), rgb(178 208 255 / 0.1));
+  --text: light-dark(#0e1626, #eef2f8);
+  --soft: light-dark(#455066, #a9b4c6);
+  --link: light-dark(#0057d9, #6cd3ff);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --brand-2: #4d8dff;
-    --bg-color: #0b0e14;
-    --surface-color: #151a23;
-    --text-color: #e7ecf3;
-    --text-muted: #a3afc0;
-    --border-color: #2a323f;
-    color-scheme: dark;
-  }
-}
-html, body { height: 100%; }
-body {
+* {
+  box-sizing: border-box;
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-color);
-  color: var(--text-color);
-  font-family: var(--font-sans);
+}
+body {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 1rem/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 header {
-  flex: 0 0 46px;
-  height: 46px;
   display: flex;
   align-items: center;
-  gap: .6rem;
-  padding: 0 1rem;
-  background: var(--surface-color);
-  border-bottom: 1px solid var(--border-color);
+  gap: 4px 22px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
 }
-header .logo { width: 22px; height: 22px; display: block; }
-header .name { font-weight: 700; font-size: .95rem; letter-spacing: .01em; }
-header .spacer { flex: 1 1 auto; }
-header a {
-  color: var(--text-muted);
-  font-size: .8rem;
+a {
+  padding-block: 16px;
+  color: var(--soft);
+  font-size: 0.92rem;
+  font-weight: 560;
   text-decoration: none;
-  padding: .3rem .5rem;
-  border-radius: 6px;
+  transition: color 0.25s;
 }
-header a:hover { color: var(--text-color); background: var(--bg-color); }
+a:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+a:hover {
+  color: var(--link);
+}
+a:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--link);
+  outline-offset: -8px;
+}
+svg {
+  width: 26px;
+  height: 26px;
+}
+noscript {
+  grid-row: 2;
+  padding: 20px;
+}
 rapi-doc {
-  display: block;
+  grid-row: 3;
   width: 100%;
-  height: calc(100vh - 46px);
-  height: calc(100dvh - 46px);
+  height: 100%;
+  color-scheme: light dark;
+  --background: var(--bg);
+  --foreground: var(--text);
+  --border: var(--line);
+  --sidebar: var(--surface);
+  --primary: var(--link);
+  --primary-text: var(--link);
+  --primary-foreground: light-dark(#ffffff, #03121f);
+  --heading-weight: 680;
+  --heading-letter-spacing: -0.02em;
 }
 </style>
-<script defer src="/docs/docs.js"></script>
 <script type="module" src="/docs/rapidoc-min.js"></script>
 </head>
 <body>
 <header>
-  <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" aria-hidden="true">
-    <defs>
-      <linearGradient id="xipher-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="25%" stop-color="#00ddff"/>
-        <stop offset="75%" stop-color="#0044ff"/>
-      </linearGradient>
-      <mask id="xipher-keyhole">
-        <rect width="20" height="20" fill="white"/>
-        <circle cx="10" cy="10" r="2" fill="black"/>
-      </mask>
-    </defs>
-    <polygon points="2,2 7,2 10,7 13,2 18,2 14,10 18,18 12,18 10,8 8,18 2,18 6,10" fill="url(#xipher-gradient)" mask="url(#xipher-keyhole)"/>
-  </svg>
-  <span class="name">Xipher KMS · API</span>
-  <span class="spacer"></span>
-  <a href="/openapi.json">OpenAPI JSON</a>
-  <a href="/">XKMS home</a>
+<a href="/"><svg viewBox="2 2 16 16" aria-hidden="true"><defs><linearGradient id="colors" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="18" y2="18"><stop offset=".25" stop-color="#00ddff"/><stop offset=".75" stop-color="#0044ff"/></linearGradient></defs><path fill="url(#colors)" d="M2 2H7L10 7L13 2H18L14 10L18 18H12L10.77 11.85A2 2 0 1 0 9.23 11.85L8 18H2L6 10Z"/></svg>Xipher KMS</a>
+<a href="/openapi.json">OpenAPI</a>
 </header>
-<noscript>
-  <p style="padding:1rem;color:var(--text-muted)">This page needs JavaScript. The raw contract is at
-    <a href="/openapi.json">/openapi.json</a>.</p>
-</noscript>
+<noscript>This page needs JavaScript. The API is also described in <a href="/openapi.json">openapi.json</a>.</noscript>
 <rapi-doc
-  id="api"
   spec-url="/openapi.json"
-  theme="light"
+  color-scheme="auto"
+  radius="lg"
   render-style="read"
   schema-style="table"
   show-header="false"
-  show-info="true"
-  allow-try="true"
-  allow-search="true"
-  persist-auth="false"
-  primary-color="#0044ff"
-  regular-font="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif"
-  mono-font="ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace"
-></rapi-doc>
+  persist-auth="false"></rapi-doc>
 </body>
 </html>

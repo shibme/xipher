@@ -60,7 +60,7 @@ pub fn html_response(status: StatusCode, body: impl Into<Body>, csp: &str) -> Re
         .unwrap()
 }
 
-fn html_escape(s: &str) -> String {
+pub fn html_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
