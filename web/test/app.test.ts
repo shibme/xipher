@@ -266,3 +266,30 @@ test('a file becomes a download if somebody closes the dialog for saving', optio
     }
   }),
 );
+
+test('no other website can start a download in the name of this one', options, () =>
+  visit(async (browser, start) => {
+    const alice = await browser.stranger();
+    /** Asks for the address of a new download, like the app, but from a page of the given site. */
+    const askFrom = async (site: string): Promise<void> => {
+      await alice.open(site);
+      await alice.read(`navigator.serviceWorker.register('lib/StreamSaver/sw.js', { scope: 'lib/StreamSaver/' }).then(() => undefined)`);
+      await alice.read(`new Promise((resolve) => {
+        // The new window says when it is there.
+        addEventListener('message', resolve, { once: true });
+        open('${start}lib/StreamSaver/mitm.html');
+      }).then(({ source }) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = ({ data }) => (window.answer = data.download);
+        source.postMessage({ pathname: 'Xipher.pkg', headers: {} }, '*', [port2]);
+      })`);
+    };
+    await askFrom(start);
+    assert.match(await alice.until<string>('window.answer'), /\/lib\/StreamSaver\/.+\/Xipher\.pkg$/);
+    // It is the same server, but for the browser this name belongs to another website.
+    await askFrom(start.replace('localhost', '127.0.0.1'));
+    await sleep(2000);
+    assert.equal(await alice.read('window.answer'), undefined);
+    assert.deepEqual(alice.problems, []);
+  }),
+);

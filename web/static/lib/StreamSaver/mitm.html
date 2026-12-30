@@ -30,8 +30,11 @@ let keepAlive = () => {
 // the ready event
 // but since we need to wait for the Service Worker registration, we store the
 // message for later
+//
+// Changed for Xipher: only pages of this site may start a download. Otherwise,
+// every other website could hand out its own files as if they came from here.
 let messages = []
-window.onmessage = evt => messages.push(evt)
+window.onmessage = evt => evt.origin === location.origin && messages.push(evt)
 
 let sw = null
 let scope = ''
@@ -59,6 +62,11 @@ function registerWorker() {
 // Now that we have the Service Worker registered we can process messages
 function onMessage (event) {
   let { data, ports, origin } = event
+
+  // Changed for Xipher, see above
+  if (origin !== location.origin) {
+    return
+  }
 
   // It's important to have a messageChannel, don't want to interfere
   // with other simultaneous downloads
