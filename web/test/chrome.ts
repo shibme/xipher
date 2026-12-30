@@ -41,6 +41,7 @@ export async function launch(): Promise<Browser> {
   // The sandbox doesn't work on every build server. This only opens our own pages.
   const options = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--mute-audio', ...(process.env.CI ? ['--no-sandbox'] : [])];
   const program = spawn(chrome!, [...options, 'about:blank'], { stdio: 'ignore' });
+  const gone = new Promise((resolve) => program.once('exit', resolve));
   const door = join(profile, 'DevToolsActivePort');
   for (let tries = 0; !existsSync(door) || !readFileSync(door, 'utf8').includes('\n'); tries++) {
     if (tries > 300 || program.exitCode !== null) throw new Error('Chrome did not start');
@@ -63,10 +64,15 @@ export async function launch(): Promise<Browser> {
   };
   const send = async <T>(method: string, params: object = {}, sessionId?: string): Promise<T> => {
     const id = ++count;
-    const answer = new Promise<Message>((resolve) => waiting.set(id, resolve));
+    const { promise: answer, resolve, reject } = Promise.withResolvers<Message>();
+    waiting.set(id, resolve);
+    // Chrome can hang. Then the test has to fail, and not to wait forever.
+    const limit = setTimeout(() => reject(new Error(`Chrome doesn't answer to ${method}`)), 60_000);
     socket.send(JSON.stringify({ id, method, params, sessionId }));
-    const { result, error } = await answer;
-    waiting.delete(id);
+    const { result, error } = await answer.finally(() => {
+      clearTimeout(limit);
+      waiting.delete(id);
+    });
     if (error) throw new Error(`${method}: ${error.message}`);
     return result as T;
   };
@@ -135,9 +141,10 @@ export async function launch(): Promise<Browser> {
   }
 
   async function close(): Promise<void> {
-    const gone = new Promise((resolve) => program.once('exit', resolve));
-    await send('Browser.close').catch(() => program.kill('SIGKILL'));
+    const limit = setTimeout(() => program.kill('SIGKILL'), 10_000);
+    socket.send(JSON.stringify({ id: ++count, method: 'Browser.close' }));
     await gone;
+    clearTimeout(limit);
     rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
   return { stranger, close };
