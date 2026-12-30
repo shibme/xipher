@@ -18,6 +18,7 @@ test('people find things under the names that they know', () => {
     FIDO: 'web-passkeys',
     SSO: 'xkms-overview',
     k8s: 'xkms-helm',
+    revoke: 'xkms-limits',
     js: 'wasm',
     Python: 'lib-c',
     ci: 'action',

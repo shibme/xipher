@@ -716,7 +716,7 @@ XKMS calculates every key from one master seed and from who somebody is. The sam
 The seed comes from you. [Drop it in](#xkms-seed) before XKMS starts, from a KMS, an HSM, a secret manager or a script of your own. XKMS doesn't care which of them it is.
 
 > [!WARNING]
-> Whoever has the master seed can calculate the key of everybody. Run XKMS where that much trust is acceptable.
+> Whoever has the master seed can calculate the key of everybody. Run XKMS where that much trust is acceptable, and read [what it can't do](#xkms-limits) before others rely on it.
 
 It is part of the command line:
 
@@ -1052,6 +1052,17 @@ If `xipher_urls.default` is set, they can also just open `https://xkms.example.c
 > [!WARNING]
 > Register the `redirect_uri` with your identity provider, and only list web apps in `xipher_urls` that you know. These two lists keep others from getting keys that aren't theirs.
 
+<a id="xkms-limits"></a>
+
+### What XKMS can't do for you
+
+<!-- also: revoke, rotate, rotation, offboarding, leaver, escrow, compromised key, leaked key -->
+
+- **It can't keep secrets from those who run it.** With the seed, somebody can calculate every key and read everything that was encrypted for it.
+- **It can't take a key back.** Whoever leaves can't get it again, but may have kept a copy. The web app also keeps a key for as long as somebody uses it, and then for `credential.timeout`. With `0`, it forgets the key together with the tab.
+- **It can't replace a single key.** A key only depends on the seed, the provider and the name of its owner. If the key of a group gets into the wrong hands, make a group with another name. With another seed, everybody gets another key.
+- **It can't help with old messages after that.** Nobody gets the old key any more, so decrypt whatever you still need first.
+
 <a id="xkms-helm"></a>
 
 ### Run it on Kubernetes
@@ -1062,10 +1073,10 @@ There is a Helm chart. It turns its values into the configuration file.
 
 ```bash
 helm repo add xipher https://xipher.org/charts
-helm install xkms xipher/xkms
+helm install xkms xipher/xkms -f values.yaml
 ```
 
-Put your settings into a `values.yaml`. The chart makes each `redirect_uri` from `external_url`, so register `<external_url>/callback` with your identity providers:
+Your settings are in `values.yaml`. The chart makes each `redirect_uri` from `external_url`, so register `<external_url>/callback` with your identity providers:
 
 ```yaml
 config:
