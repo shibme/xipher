@@ -57,21 +57,21 @@ export async function launch(): Promise<Browser> {
   });
 
   let count = 0;
-  const waiting = new Map<number, (message: Message) => void>();
+  const waiting = new Map<number, PromiseWithResolvers<Message>>();
   const listeners = new Set<(message: Message) => void>();
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(String(data)) as Message;
-    if (message.id) waiting.get(message.id)?.(message);
+    if (message.id) waiting.get(message.id)?.resolve(message);
     else for (const listener of listeners) listener(message);
   };
   const send = async <T>(method: string, params: object = {}, sessionId?: string): Promise<T> => {
     const id = ++count;
-    const { promise: answer, resolve, reject } = Promise.withResolvers<Message>();
-    waiting.set(id, resolve);
+    const answer = Promise.withResolvers<Message>();
+    waiting.set(id, answer);
     // Chrome can hang. Then the test has to fail, and not to wait forever.
-    const limit = setTimeout(() => reject(new Error(`Chrome doesn't answer to ${method}`)), 60_000);
+    const limit = setTimeout(() => answer.reject(new Error(`Chrome doesn't answer to ${method}`)), 60_000);
     socket.send(JSON.stringify({ id, method, params, sessionId }));
-    const { result, error } = await answer.finally(() => {
+    const { result, error } = await answer.promise.finally(() => {
       clearTimeout(limit);
       waiting.delete(id);
     });

@@ -1,19 +1,5 @@
+import { FUNCTIONS } from './functions.ts';
 import { root } from './place.ts';
-
-/** The functions of the WebAssembly module. On this page, each one asks the worker, and returns the same as the original. */
-const NAMES = [
-  'xipherNewSecretKey',
-  'xipherSecretKeyFromSeed',
-  'xipherGetPublicKey',
-  'xipherEncryptStr',
-  'xipherDecryptStr',
-  'xipherNewEncryptingTransformer',
-  'xipherEncryptThroughTransformer',
-  'xipherCloseEncryptingTransformer',
-  'xipherNewDecryptingTransformer',
-  'xipherDecryptThroughTransformer',
-  'xipherCloseDecryptingTransformer',
-] as const;
 
 interface Answer {
   id?: number;
@@ -48,7 +34,8 @@ export const ready = new Promise<void>((resolve, reject) => {
 });
 ready.catch((error: unknown) => console.error(error));
 
-for (const name of NAMES) {
+/* On this page, each function asks the worker, and returns the same as the original. */
+for (const name of FUNCTIONS) {
   Object.assign(globalThis, {
     [name]: (...values: unknown[]) =>
       new Promise((resolve, reject) => {

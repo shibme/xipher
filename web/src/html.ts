@@ -11,8 +11,10 @@ export class Html {
 
 type Value = Html | string | number | false | null | undefined | readonly Value[];
 
-export const escape = (text: string): string =>
-  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const LETTERS: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'" };
+
+export const escape = (text: string): string => text.replace(/[&<>"]/g, (letter) => ENTITIES[letter]!);
 
 export const raw = (value: string): Html => new Html(value);
 
@@ -31,11 +33,8 @@ export function html(strings: TemplateStringsArray, ...values: Value[]): Html {
 /** Text without tags, for the search and for descriptions. */
 export const plain = (markup: string): string =>
   markup
-    .replace(/<[^>]+>/g, '')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replace(/&#(?:39|x27);/g, "'")
-    .replaceAll('&amp;', '&')
+    .split(/<[^>]+>/)
+    .join('')
+    .replace(/&(?:amp|lt|gt|quot|#39|#x27);/g, (entity) => LETTERS[entity]!)
     .replace(/\s+/g, ' ')
     .trim();

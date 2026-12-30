@@ -60,7 +60,7 @@ test('pages load nothing from elsewhere, and run nothing that is written into th
     const [, connections] = policy.match(/connect-src ([^;]+)/) ?? [];
     assert.equal(connections, name === 'xipher/index.html' ? undefined : (CONNECTIONS[name] ?? "'self'"), name);
     assert.doesNotMatch(policy.replace(/connect-src [^;]+/, ''), /unsafe|\*|data:|blob:|https?:/, name);
-    for (const [tag] of page.matchAll(/<(?:script|img|iframe|link(?=[^>]*rel="(?:stylesheet|preload|icon|manifest|apple-touch-icon)"))[^>]*>/g)) assert.doesNotMatch(tag, /\s(?:src|href)="(?:https?:)?\/\//, name);
+    for (const [tag] of page.matchAll(/<(?:script|img|iframe|link(?=[^>]*rel="(?:stylesheet|preload|icon|manifest|apple-touch-icon)"))[^>]*>/gi)) assert.doesNotMatch(tag, /\s(?:src|href)="(?:https?:)?\/\//, name);
     assert.doesNotMatch(page, /\son[a-z]+="|javascript:/, name);
   }
   for (const name of files.filter((file) => file.endsWith('.css'))) assert.doesNotMatch(read(name), /url\(["']?(?:https?:)?\/\/|@import/, name);
