@@ -49,9 +49,11 @@ declare function addTrustedProviderHost(host: string): void;
 declare function isPlatformAuthenticatorAvailable(): Promise<boolean>;
 declare function hasPasskeyConfigured(): boolean;
 declare function setupPasskey(name: string | null): Promise<string>;
-declare function unlockWithPasskey(): Promise<string>;
-declare function getStoredCredentialId(): Uint8Array | null;
-declare function authenticatePasskey(id: Uint8Array | null): Promise<ArrayBuffer>;
+/** The passkey that this browser knows. */
+declare function getStoredPasskey(): PublicKeyCredentialDescriptor | null;
+/** Unlocks this passkey. Without one, the browser asks which one to take. */
+declare function unlockWithPasskey(passkey: PublicKeyCredentialDescriptor | null): Promise<string>;
+declare function authenticatePasskey(passkey: PublicKeyCredentialDescriptor | null): Promise<ArrayBuffer>;
 declare function seedKeyFromPrf(output: ArrayBuffer): Promise<string>;
 
 /* provider.js */

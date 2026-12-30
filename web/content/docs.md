@@ -156,7 +156,9 @@ With a new key, you also get a new link. What was encrypted for the old one can 
 
 With a passkey, Touch ID, Face ID, Windows Hello or your password manager takes the place of a typed password. The passkey calculates a secret value of 32 bytes that never changes (the PRF extension of WebAuthn), and Xipher expands it to its 64-byte seed with HKDF-SHA-256. The same passkey always leads to the same key.
 
-Choose **Passkey** and create a new one, or use one that you already have.
+Choose **Passkey** and create a new one, or use one that you already have. From then on, the app always asks for this one, and **Take another one** leads to all the others.
+
+On a Mac without Touch ID, Safari's list of passkeys may not react when you choose one. This is a bug in macOS. Chrome has its own list, and there it works.
 
 <a id="stay-unlocked"></a>
 

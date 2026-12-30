@@ -97,6 +97,74 @@ test('a secret gets from one person to another, and the app also works without a
   }),
 );
 
+/**
+ * Takes the place of the passkeys of the browser, because nobody can touch a sensor here. `asked` lists the passkeys that
+ * the page has asked for each time. If it leaves the choice to the browser, somebody closes the prompt.
+ */
+const PASSKEYS = `(() => {
+  window.asked = [];
+  const use = async (rawId) => {
+    const first = await crypto.subtle.digest('SHA-256', rawId);
+    return { rawId, authenticatorAttachment: 'platform', getClientExtensionResults: () => ({ prf: { results: { first } } }) };
+  };
+  PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+  navigator.credentials.create = ({ publicKey }) => use(new TextEncoder().encode(publicKey.user.name));
+  navigator.credentials.get = async ({ publicKey: { allowCredentials } }) => {
+    asked.push(allowCredentials.map(({ id, transports }) => [new TextDecoder().decode(id), ...transports]));
+    if (allowCredentials.length) return use(allowCredentials[0].id);
+    throw new DOMException('Closed', 'NotAllowedError');
+  };
+})()`;
+
+test('a passkey unlocks the same key again, and nobody has to choose it from a list', options, () =>
+  visit(async (browser, start) => {
+    const alice = await browser.stranger();
+    const convert = async (text: string): Promise<string> => {
+      await alice.click('#tab-work');
+      await alice.click('#text');
+      await alice.type(text);
+      await alice.click('[data-action]');
+      return alice.until(DONE);
+    };
+    await alice.open(start);
+    await alice.read(PASSKEYS);
+    await alice.click('[data-do=choose-key]');
+    await alice.click('[data-go=passkey]');
+    await alice.click('#passkey-name');
+    await alice.type('Alice');
+    await alice.click('[data-form=passkey] [type=submit]');
+    const link = await alice.until<string>(READY);
+    const sealed = await convert('For later');
+
+    // The link is still there, but the key is gone until the passkey unlocks it.
+    await alice.open(`${start}docs/`);
+    await alice.open(start);
+    await alice.read(PASSKEYS);
+    assert.equal(await alice.until(READY), link);
+    assert.deepEqual(await alice.read('asked'), []);
+    assert.equal(await convert(sealed), 'For later');
+    assert.deepEqual(await alice.read('asked'), [[['Alice', 'internal']]]);
+
+    // Whoever wants another one can still see all of them.
+    await alice.open(`${start}docs/`);
+    await alice.open(start);
+    await alice.read(PASSKEYS);
+    await alice.click('[data-do=profile]');
+    await alice.click('[data-go=choose]');
+    await alice.click('[data-go=passkey]');
+    await alice.click('[data-do=passkey-new]');
+    const status = `document.querySelector('[data-passkey-status]').textContent`;
+    await alice.click('[data-do=passkey-use]');
+    await alice.until(`${status}.endsWith('create it.')`);
+    assert.doesNotMatch(await alice.read(status), /Safari/);
+    await alice.read(`void Object.defineProperty(navigator, 'vendor', { value: 'Apple Computer, Inc.' })`);
+    await alice.click('[data-do=passkey-use]');
+    await alice.until(`${status}.includes('If Safari did nothing')`);
+    assert.deepEqual(await alice.read('asked'), [[], []]);
+    assert.deepEqual(alice.problems, []);
+  }),
+);
+
 test('the start page has something to tell, but not to people who have something to do', options, () =>
   visit(async (browser, start) => {
     const alice = await browser.stranger();

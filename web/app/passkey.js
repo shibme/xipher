@@ -10,6 +10,10 @@
 
 const PASSKEY_CREDENTIAL_ID_KEY = "xipherPasskeyCredentialId";
 
+// Where that passkey is: "platform" for this device, and "cross-platform" for a
+// phone or a security key. Versions up to 2.0.0 have not stored it.
+const PASSKEY_ATTACHMENT_KEY = "xipherPasskeyAttachment";
+
 // The fixed PRF input string. Changing this would invalidate all existing keys.
 const PRF_INPUT = new TextEncoder().encode("xipher");
 
@@ -53,19 +57,33 @@ function getStoredCredentialId() {
     }
 }
 
-// Persists a credential ID (Uint8Array or ArrayBuffer) to localStorage.
-function storeCredentialId(credentialId) {
-    const bytes = new Uint8Array(credentialId);
+// Persists the ID of a credential to localStorage, and where the credential is.
+function storePasskey({ rawId, authenticatorAttachment }) {
     let binary = "";
-    for (const b of bytes) {
+    for (const b of new Uint8Array(rawId)) {
         binary += String.fromCharCode(b);
     }
     localStorage.setItem(PASSKEY_CREDENTIAL_ID_KEY, btoa(binary));
+    localStorage.setItem(PASSKEY_ATTACHMENT_KEY, authenticatorAttachment || "");
 }
 
 // Clears the stored credential ID (e.g. when the user removes their passkey).
 function clearStoredCredentialId() {
     localStorage.removeItem(PASSKEY_CREDENTIAL_ID_KEY);
+    localStorage.removeItem(PASSKEY_ATTACHMENT_KEY);
+}
+
+// Describes one passkey for the browser. If it is on this device, the browser
+// doesn't have to offer phones and security keys as well.
+function describePasskey(id, attachment) {
+    const transports = attachment === "platform" ? { transports: ["internal"] } : {};
+    return { type: "public-key", id, ...transports };
+}
+
+// Returns the passkey that this browser knows, or null.
+function getStoredPasskey() {
+    const id = getStoredCredentialId();
+    return id && describePasskey(id, localStorage.getItem(PASSKEY_ATTACHMENT_KEY));
 }
 
 // Byte-compares two credential IDs (Uint8Array). A null/length mismatch counts
@@ -109,7 +127,7 @@ function prfNotSupportedError() {
     return err;
 }
 
-// Registers a new passkey and returns { credentialId, prfOutput } or throws.
+// Registers a new passkey and returns { credential, prfOutput } or throws.
 // Throws { name: "PRFNotSupported" } when the authenticator doesn't support PRF.
 // `displayName` (optional) is used for the WebAuthn user.name/displayName so the
 // credential is recognisable in the user's OS/password-manager passkey list
@@ -161,14 +179,13 @@ async function registerPasskey(displayName) {
         throw new Error("Registration cancelled.");
     }
 
-    const credentialId = credential.rawId;
     const prf = credential.getClientExtensionResults()?.prf;
 
     // Best case (platform authenticators like Touch ID): PRF was evaluated right
     // here at create(), so use it directly -no second prompt needed. Note the
     // value is an ArrayBuffer; a non-empty byteLength means a real result.
     if (prf?.results?.first && prf.results.first.byteLength > 0) {
-        return { credentialId, prfOutput: prf.results.first };
+        return { credential, prfOutput: prf.results.first };
     }
 
     // The authenticator confirmed PRF support but didn't evaluate at create()
@@ -177,26 +194,23 @@ async function registerPasskey(displayName) {
     if (prf?.enabled === false) {
         throw prfNotSupportedError();
     }
-    const prfOutput = await authenticatePasskey(credentialId);
-    return { credentialId, prfOutput };
+    const prfOutput = await authenticatePasskey(describePasskey(credential.rawId, credential.authenticatorAttachment));
+    return { credential, prfOutput };
 }
 
 // Authenticates with an existing passkey and returns the PRF output, or throws.
 // Throws { name: "PRFNotSupported" } when the authenticator doesn't return PRF.
-// When credentialId is null, uses the discoverable (resident-key) flow so the
-// browser shows a picker of all xipher passkeys on this device.
-async function authenticatePasskey(credentialId) {
+// `passkey` comes from describePasskey(). When it is null, this uses the
+// discoverable (resident-key) flow, so the browser shows a picker of all xipher
+// passkeys on this device.
+async function authenticatePasskey(passkey) {
     const challenge = crypto.getRandomValues(new Uint8Array(32));
-
-    const allowCredentials = credentialId
-        ? [{ type: "public-key", id: credentialId }]
-        : [];
 
     const assertion = await navigator.credentials.get({
         publicKey: {
             challenge,
             rpId: location.hostname,
-            allowCredentials,
+            allowCredentials: passkey ? [passkey] : [],
             userVerification: "required",
             // Prefer the platform authenticator (Touch ID, Face ID, Windows Hello)
             // over roaming/extension authenticators. Advisory only - the browser
@@ -218,7 +232,7 @@ async function authenticatePasskey(credentialId) {
     }
 
     // Update the stored credential ID in case we used the discoverable flow.
-    storeCredentialId(assertion.rawId);
+    storePasskey(assertion);
 
     return prfOutput;
 }
@@ -240,26 +254,31 @@ async function seedKeyFromPrf(prfOutput) {
 // Since WebAuthn won't return it on a later login, an existing passkey used on
 // another device will have no name until set again there.
 async function setupPasskey(name) {
-    const { credentialId, prfOutput } = await registerPasskey(name);
-    storeCredentialId(credentialId);
+    const { credential, prfOutput } = await registerPasskey(name);
+    storePasskey(credential);
     const xsk = await seedKeyFromPrf(prfOutput);
     await setProviderIdentity(xsk, "passkey", (name || "").trim() || null, null, null, false);
     return xsk;
 }
 
-// Uses an EXISTING passkey. Always runs the discoverable flow (null credential
-// ID) so it finds any xipher passkey on this device regardless of localStorage
-// state -robust against a cleared store, a new browser, or a stale stored ID.
-// authenticatePasskey records the selected credential's ID for next time. The
-// derived key is never persisted -re-derived from the passkey on every visit.
+// Uses an EXISTING passkey. With the one from getStoredPasskey(), nobody has to
+// choose, and nobody gets another key by accident. In Safari on a Mac without
+// Touch ID, choosing doesn't even work: macOS can't ask for the password of the
+// computer from the picker, and nothing happens there.
+//
+// With null, the browser shows a picker of any xipher passkey on this device,
+// regardless of localStorage state -for a cleared store, a new browser, or a
+// stale stored ID. authenticatePasskey records the selected credential's ID for
+// next time. The derived key is never persisted -re-derived from the passkey on
+// every visit.
 //
 // The stored identity name is kept only when the SAME passkey re-authenticates.
 // We snapshot the stored credential ID before authenticatePasskey overwrites it,
 // then compare: if the user picked a different passkey (or none was stored), the
 // old name belongs to another credential and is cleared.
-async function unlockWithPasskey() {
+async function unlockWithPasskey(passkey) {
     const previousCredentialId = getStoredCredentialId();
-    const prfOutput = await authenticatePasskey(null);
+    const prfOutput = await authenticatePasskey(passkey);
     const sameCredential = credentialIdsEqual(previousCredentialId, getStoredCredentialId());
     const name = sameCredential ? (getIdentity().name || null) : null;
     const xsk = await seedKeyFromPrf(prfOutput);

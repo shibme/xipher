@@ -65,7 +65,7 @@ async function answer({ callback }: Request, path: string, fields: Record<string
 async function approve(request: Request, stored: string | null): Promise<void> {
   try {
     say(stored ? 'The key is on its way.' : 'Your device asks you for your passkey now.', true);
-    const key = stored ?? (await seedKeyFromPrf(await authenticatePasskey(getStoredCredentialId())));
+    const key = stored ?? (await seedKeyFromPrf(await authenticatePasskey(getStoredPasskey())));
     say('The key is on its way.', true);
     await answer(request, '/deliver', { xck: await encryptStr(request.publicKey, key), state: request.code });
     wave('locked', card);

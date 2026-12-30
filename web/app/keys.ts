@@ -103,7 +103,7 @@ export async function ensureKey(reason: Why, isQuiet = false): Promise<boolean> 
   if (state === 'ready') return true;
   if (state === 'none') return !isQuiet && chooseKey(reason);
   try {
-    await unlockWithPasskey();
+    await unlockWithPasskey(getStoredPasskey());
     await refreshIdentity();
     return true;
   } catch (error) {
@@ -153,6 +153,17 @@ function offerPasskey(isKnown: boolean): void {
   one('[data-passkey-known]', dialog).hidden = !isKnown;
 }
 
+/** What to do now that somebody has closed the prompt of the browser. */
+function afterDismissal(act: 'create' | 'use'): string {
+  if (act === 'create') return 'No passkey was created.';
+  if (!one('[data-passkey-known]', dialog).hidden) return 'No passkey was used. Try it again, or take another one.';
+  // A Mac without Touch ID has to ask for its password. From the list of passkeys in Safari, macOS fails to do that, and
+  // nothing happens. Whoever creates another passkey then gets another key.
+  const isSafariOnMac = navigator.vendor.startsWith('Apple') && !navigator.maxTouchPoints;
+  if (isSafariOnMac) return 'No passkey was used. If Safari did nothing after you chose one, try it in Chrome. If you don’t have one yet, create it.';
+  return 'No passkey was used. If you don’t have one for this site yet, create it.';
+}
+
 function explain(error: unknown, act: 'create' | 'use'): void {
   const { name = '', message = '' } = error instanceof Error ? error : {};
   const status = one('[data-passkey-status]', dialog);
@@ -160,13 +171,9 @@ function explain(error: unknown, act: 'create' | 'use'): void {
   status.textContent =
     name === 'PRFNotSupported'
       ? 'This passkey can’t create a key. Use the one of your device, such as Touch ID or Windows Hello, or update your password manager.'
-      : isDismissed && act === 'use'
-        ? one('[data-passkey-known]', dialog).hidden
-          ? 'No passkey was used. If you don’t have one for this site yet, create it.'
-          : 'No passkey was used. Try it again, or go back and take another key.'
-        : isDismissed
-          ? 'No passkey was created.'
-          : 'That didn’t work. Try it again, or take another kind of key.';
+      : isDismissed
+        ? afterDismissal(act)
+        : 'That didn’t work. Try it again, or take another kind of key.';
   status.classList.toggle('amber', !isDismissed);
   status.hidden = false;
   if (!isDismissed) console.error(error);
@@ -360,8 +367,8 @@ async function saveName(): Promise<void> {
 const ACTS: Record<string, (button: HTMLElement) => unknown> = {
   'keys-close': () => close(),
   'keys-back': back,
-  'passkey-use': () => withPasskey('use', unlockWithPasskey),
-  'passkey-unlock': () => withPasskey('use', unlockWithPasskey),
+  'passkey-use': () => withPasskey('use', () => unlockWithPasskey(null)),
+  'passkey-unlock': () => withPasskey('use', () => unlockWithPasskey(getStoredPasskey())),
   'passkey-new'() {
     glide(one('.sheet-pages', dialog), () => offerPasskey(false));
     one('[data-passkey-status]', dialog).hidden = true;

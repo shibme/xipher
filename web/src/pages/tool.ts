@@ -47,7 +47,7 @@ ${choice('provider', 'building', 'Credential provider', 'Your organization gives
 ${replaces()}</div>
 <p class="note" data-passkey-status role="status" hidden></p>
 <div class="sheet-foot" data-passkey-new><button type="button" class="button" data-do="passkey-use">Use one that I have</button><button type="submit" class="button primary">${icon('fingerprint')}<span>Create a passkey</span></button></div>
-<div class="sheet-foot" data-passkey-known hidden><button type="button" class="button" data-do="passkey-new">Create a new one</button><button type="button" class="button primary" data-do="passkey-unlock">${icon('fingerprint')}<span>Unlock</span></button></div></form>
+<div class="sheet-foot" data-passkey-known hidden><button type="button" class="button" data-do="passkey-new">Take another one</button><button type="button" class="button primary" data-do="passkey-unlock">${icon('fingerprint')}<span>Unlock</span></button></div></form>
 <p class="note amber" data-passkey-missing hidden>${icon('warning')}<span>This browser has no passkeys that Xipher can use. Take a password or a secret key instead.</span></p>
 </section>
 <section class="sheet-page" data-page="password" hidden>
