@@ -1,43 +1,5 @@
 use std::io::{self, Read, Write};
 
-pub(crate) const PWD_SPECIAL_CHARS: &str = "!@#$%^&*()_+=";
-pub(crate) const PWD_LENGTH: usize = 10;
-
-pub(crate) fn pwd_check(password: &str) -> Result<(), String> {
-    let mut upp = false;
-    let mut low = false;
-    let mut num = false;
-    let mut sym = false;
-    let mut tot = 0usize;
-    for ch in password.chars() {
-        if ch.is_uppercase() {
-            upp = true;
-            tot += 1;
-        } else if ch.is_lowercase() {
-            low = true;
-            tot += 1;
-        } else if ch.is_numeric() {
-            num = true;
-            tot += 1;
-        } else if PWD_SPECIAL_CHARS.contains(ch) {
-            sym = true;
-            tot += 1;
-        } else {
-            return Err(err_invalid_password());
-        }
-    }
-    if !(upp && low && num && sym && tot >= PWD_LENGTH) {
-        return Err(err_invalid_password());
-    }
-    Ok(())
-}
-
-fn err_invalid_password() -> String {
-    format!(
-        "password must be at least {PWD_LENGTH} characters long and include an uppercase letter, a lowercase letter, a number, and one of: {PWD_SPECIAL_CHARS}"
-    )
-}
-
 pub(crate) fn get_visible_input(prompt: &str) -> Result<String, String> {
     if !prompt.is_empty() {
         print!("{prompt}");

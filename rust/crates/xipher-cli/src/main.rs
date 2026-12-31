@@ -3,6 +3,7 @@ mod commands;
 mod fileio;
 mod input;
 mod key;
+mod password;
 mod util;
 mod webauth;
 

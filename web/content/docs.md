@@ -150,6 +150,20 @@ A password or a secret key stays in this browser for a while, so that you don't 
 
 With a new key, you also get a new link. What was encrypted for the old one can only be decrypted with the old one.
 
+<a id="web-passwords"></a>
+
+#### How strong is strong enough
+
+<!-- also: policy, weak, strength, length -->
+
+Whoever has your public key can try to guess your password, as often as they want. So the app and the command line have the same rule for a new one:
+
+- At least 15 characters, for example four or five words that have nothing to do with each other. With a capital letter, a small letter, a number and something else in it, 10 are enough. Every character counts, also a space.
+- At least 5 different characters, and not only numbers and signs.
+- Not only common words or rows of the keyboard. Numbers and signs around them or in place of letters don't help, so `P@ssw0rd2026!` is a bad password.
+
+The app warns you about any other password. If you have used it before, take it anyway, because you need it for the messages that you already have. The command line refuses it, unless you add `--ignore-password-policy`. Nothing ever stops you from decrypting with it.
+
 <a id="web-passkeys"></a>
 
 ### Passkeys
@@ -331,7 +345,7 @@ xipher keygen --public-key-file mykey.xpk
 | `--public-key-file` | `-p` | Writes the public key to this file. Its name gets `.xpk` at its end. |
 | `--ignore-password-policy` | | Accepts weak passwords |
 
-A new password needs at least 10 characters. Among them have to be a capital letter, a small letter, a number and one of `!@#$%^&*()_+=`. Everything else, even a space, is only allowed with `--ignore-password-policy`.
+A new password has to be [good enough](#web-passwords), unless you add `--ignore-password-policy`.
 
 If the variable [`XIPHER_SECRET`](#cli-env) contains a secret key or a password, `keygen` doesn't ask. It creates the public key for that one, and says so.
 
@@ -487,7 +501,7 @@ xipher version
 
 - **What you say in the command counts more** than the variable: `--key`, `--fetch`, `--web-auth`, and `--auto` for `keygen`.
 - **You can see where a key came from.** If they use the variable, `keygen`, `encrypt text` and `encrypt file` say so. With `--json`, `keygen` answers with `"derivedFrom": "XIPHER_SECRET"`.
-- **Weak passwords** are refused by these three, the same as if you type one. `--ignore-password-policy` accepts them.
+- **[Weak passwords](#web-passwords)** are refused by these three, the same as if you type one. `--ignore-password-policy` accepts them. `encrypt stream` always does, so that no backup stops because of it.
 - `--json`, or `-j`, works with every command. If something goes wrong, the exit code is `1`.
 
 > [!WARNING]

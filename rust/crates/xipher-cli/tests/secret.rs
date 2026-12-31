@@ -130,7 +130,17 @@ fn a_bad_secret_is_refused() {
         assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
     };
     for command in commands {
-        refuse(command, "hunter2", "XIPHER_SECRET: password must be");
+        refuse(
+            command,
+            "hunter2",
+            "XIPHER_SECRET: the password is too short",
+        );
+        refuse(
+            command,
+            "Summer2026!",
+            "XIPHER_SECRET: the password is easy",
+        );
+        refuse(command, "Summer2026!", "--ignore-password-policy");
         // For `decrypt`, the spaces would be a part of it.
         let spaces = format!(" {PASSWORD} ");
         let careless = [command, &["--ignore-password-policy"]].concat();
@@ -194,6 +204,44 @@ fn a_part_of_a_key_is_never_a_password() {
     assert_eq!(opened, MESSAGE.as_bytes());
 }
 
+#[test]
+fn a_password_in_an_option_is_not_better_than_others() {
+    let folder = new_folder("option");
+    let file = folder.join("report.txt");
+    std::fs::write(&file, MESSAGE).unwrap();
+    let path = file.to_str().unwrap();
+    let text = ["encrypt", "text", "-t", MESSAGE];
+    let file = ["encrypt", "file", "--overwrite", "-f", path];
+    let encrypt = |command: &[&str], more: &[&str], password: &str| {
+        let args = [command, &["--fetch=false", "-k", password], more].concat();
+        common::xipher(&args, MESSAGE.as_bytes(), None)
+    };
+    for command in [&text[..], &file] {
+        for (weak, reason) in [("hunter2", "too short"), ("Password1!", "easy to guess")] {
+            let error = error_of(&encrypt(command, &[], weak));
+            assert!(error.contains(reason) && !error.contains(weak), "{error}");
+            assert!(error.contains("--ignore-password-policy"), "{error}");
+            let careless = encrypt(command, &["--ignore-password-policy"], weak);
+            assert!(careless.status.success(), "{careless:?}");
+        }
+        // Whoever uses it for `decrypt` would have to leave the spaces out.
+        let error = error_of(&encrypt(command, &[], &format!("{PASSWORD} ")));
+        assert!(error.contains("ends with a space"), "{error}");
+        for good in [PASSWORD, "correct horse battery staple"] {
+            assert!(encrypt(command, &[], good).status.success(), "{good}");
+        }
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+
+    // Nobody may lose a backup because of a weak password.
+    let from_option = encrypt(&["encrypt", "stream"], &[], "hunter2").stdout;
+    let from_variable = run(&["encrypt", "stream"], MESSAGE.as_bytes(), "hunter2");
+    for sealed in [from_option, from_variable] {
+        let opened = run(&["decrypt", "stream"], &sealed, "hunter2");
+        assert_eq!(opened, MESSAGE.as_bytes());
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn an_answer_is_as_good_as_the_variable() {
@@ -212,6 +260,16 @@ fn an_answer_is_as_good_as_the_variable() {
         let session = terminal::xipher(args, &[("password", answer)]);
         assert!(session.screen.contains(result), "{}", session.screen);
         assert_eq!(session.status.success(), result.contains(": "));
+    }
+
+    let encrypt = ["encrypt", "text", "-t", "text"];
+    for args in [&["keygen"][..], &encrypt] {
+        let screen = terminal::xipher(args, &[("password", "Password1!")]).screen;
+        assert!(screen.contains("easy to guess"), "{screen}");
+        let words = "correct horse battery staple";
+        let answers = [("password", words), ("Confirm password", words)];
+        let session = terminal::xipher(args, &answers);
+        assert!(session.status.success(), "{}", session.screen);
     }
 }
 

@@ -68,6 +68,8 @@ Every command uses `XIPHER_SECRET` instead of asking: `keygen` derives the publi
 
 Symmetry: `-k` accepts a public key or a link with one (asymmetric), a file that contains a public key, a URL/domain, or a secret key (symmetric). Only a public key can be shared with a sender. Always add `--fetch` for a domain: without it, Xipher asks whether it is an address, and fails if nobody can answer. Anything else fails, too: a password belongs in `XIPHER_SECRET`, or needs `--fetch=false`. Up to version 2.2.0, `-k` took a file name or a typo for a password without saying so; never use `-k <file>` there. See `https://xipher.org/docs.md#cli-key`.
 
+New passwords need at least 15 characters, or 10 with a capital letter, a small letter, a number and something else, and not only common words. `keygen`, `encrypt text` and `encrypt file` refuse others. Suggest a better one, or `keygen --auto`, before `--ignore-password-policy`. See `https://xipher.org/docs.md#web-passwords`.
+
 ## Safety rules for agents
 
 - **Never print, log, or transmit an `XSK_` secret key.** If one appears in a prompt, transcript, or command line, treat it as compromised and tell the user to regenerate.

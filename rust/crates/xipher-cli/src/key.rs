@@ -5,7 +5,8 @@ use std::path::Path;
 use xipher::{PublicKey, SecretKey};
 use xipher_runtime as rt;
 
-use crate::input::{confirm_input, get_hidden_input, pwd_check};
+use crate::input::{confirm_input, get_hidden_input};
+use crate::password;
 use crate::webauth::get_secret_key_from_web_auth;
 
 pub(crate) const XIPHER_PUB_KEY_FILE_EXT: &str = ".xpk";
@@ -39,14 +40,7 @@ pub(crate) fn check_password_in_variable(
     password: &str,
     ignore_policy: bool,
 ) -> Result<(), String> {
-    // For `encrypt`, spaces around a password don't count, but for `decrypt` they do.
-    if password.trim() != password {
-        return Err(format!("{ENVAR_XIPHER_SECRET} starts or ends with a space"));
-    }
-    if ignore_policy {
-        return Ok(());
-    }
-    pwd_check(password).map_err(|e| format!("{ENVAR_XIPHER_SECRET}: {e}"))
+    password::check(password, ignore_policy).map_err(|e| format!("{ENVAR_XIPHER_SECRET}: {e}"))
 }
 
 /// The key in `value`, or the public key in a link. If there is none, `value` can still be something else.
@@ -113,6 +107,10 @@ fn key_from_option(value: &str, options: &KeyOptions) -> Result<String, String> 
         return Ok(key);
     }
     if options.fetch == Some(false) {
+        // A backup must not stop because its password is weak.
+        if !options.is_stream {
+            password::check(value, options.ignore_password_policy)?;
+        }
         return Ok(value.into());
     }
     if rt::is_key_url(value) {
@@ -172,7 +170,6 @@ fn key_from_variable(secret: &str, options: &KeyOptions) -> Result<String, Strin
         Some(key) => key,
         None if rt::is_key_url(secret) => load_key(secret, options)?,
         None => {
-            // A backup must not stop because its password is weak.
             if !options.is_stream {
                 check_password_in_variable(secret, options.ignore_password_policy)?;
             }
@@ -201,15 +198,12 @@ fn key_from_question(options: &KeyOptions) -> Result<String, String> {
     {
         return load_key(&value, options);
     }
-    let password = value.trim();
-    if !options.ignore_password_policy {
-        pwd_check(password)?;
-    }
+    password::check(&value, options.ignore_password_policy)?;
     let confirmed = get_hidden_input("Confirm password: ", &otherwise)?;
-    if String::from_utf8_lossy(&confirmed) != password {
+    if input != confirmed {
         return Err("passwords do not match".into());
     }
-    Ok(password.into())
+    Ok(value.into())
 }
 
 /// Whether a domain is the address of a public key.

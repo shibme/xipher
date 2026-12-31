@@ -52,7 +52,7 @@ ${replaces()}</div>
 </section>
 <section class="sheet-page" data-page="password" hidden>
 <p class="sheet-lead">Xipher turns your password into a key. Nobody can bring it back if you forget it.</p>
-<form data-form="password"><div class="field"><label for="password">Password</label><div class="field-box"><input type="password" id="password" autocomplete="new-password" spellcheck="false" minlength="8" required><button type="button" class="tool-button" data-do="reveal" aria-label="Show the password" aria-pressed="false">${icon('eye')}${icon('hide')}</button></div><p class="hint">Take a long one: whoever has your link can try to guess it.</p></div>
+<form data-form="password"><div class="field"><label for="password">Password</label><div class="field-box"><input type="password" id="password" autocomplete="new-password" spellcheck="false" minlength="8" required><button type="button" class="tool-button" data-do="reveal" aria-label="Show the password" aria-pressed="false">${icon('eye')}${icon('hide')}</button></div><p class="hint">Take at least 15 characters, such as four words that have nothing to do with each other. Whoever has your link can try to guess it.</p></div>
 ${keep('password-time')}
 ${replaces()}
 <div class="sheet-foot"><p class="problem" role="alert"></p><button type="submit" class="button primary"><span>Use this password</span></button></div></form>

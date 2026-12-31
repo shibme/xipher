@@ -56,6 +56,10 @@ Without a person, set `XIPHER_SECRET` to the secret key or the password. Every c
 asking: `keygen` for the public key, `decrypt`, and `encrypt` if there is no `-k`. Up to version 2.0.0,
 `keygen`, `encrypt text` and `encrypt file` ignored it: they need `--auto` or `-k` there.
 
+New passwords need at least 15 characters, or 10 with a capital letter, a small letter, a number and something
+else, and not only common words. `keygen`, `encrypt text` and `encrypt file` refuse others, unless you add
+`--ignore-password-policy`. Suggest a better password first.
+
 ## Rules
 
 1. Never print or transmit an `XSK_` value. Treat any exposed secret key as compromised.

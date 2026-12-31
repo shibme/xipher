@@ -151,6 +151,57 @@ test('whoever pastes a link can write to its owner', options, () =>
   }),
 );
 
+test('the app warns about a weak password, but keeps nobody out', options, () =>
+  visit(async (browser, start) => {
+    const alice = await browser.stranger();
+    const button = '[data-form=password] [type=submit]';
+    const label = `document.querySelector('${button} span').textContent`;
+    const problem = `document.querySelector('[data-form=password] .problem').textContent`;
+    const hasKey = `document.querySelector('.receive').dataset.receive === 'ready'`;
+    const open = async (): Promise<void> => {
+      await alice.click('[data-go=password]');
+      await alice.click('#password');
+    };
+    await alice.open(start);
+    await alice.click('[data-do=choose-key]');
+    await open();
+    await alice.type('Summer2026');
+    await alice.click(button);
+    assert.match(await alice.until(problem), /at least 15 characters/);
+    assert.equal(await alice.read(label), 'Use it anyway');
+
+    // Another password is another question.
+    await alice.read(`document.querySelector('#password').focus()`);
+    await alice.type('!');
+    assert.deepEqual([await alice.read(label), await alice.read(problem)], ['Use this password', '']);
+    await alice.click(button);
+    assert.match(await alice.until(problem), /common words/);
+    assert.equal(await alice.read(hasKey), false);
+    await alice.click(button);
+    const link = await alice.until<string>(READY);
+
+    // Whoever uses it already doesn't have to hear it again.
+    await alice.until(`!document.querySelector('dialog[open]')`);
+    await alice.click('[data-do=profile]');
+    await alice.click('[data-go=choose]');
+    await open();
+    assert.deepEqual([await alice.read(label), await alice.read(problem)], ['Use this password', '']);
+    await alice.type('Summer2026!');
+    await alice.click(button);
+    await alice.until(`!document.querySelector('dialog[open]')`);
+    assert.equal(await alice.until(READY), link);
+
+    // Fewer than 8 characters are never enough.
+    await alice.click('[data-do=profile]');
+    await alice.click('[data-go=choose]');
+    await open();
+    await alice.type('hunter2');
+    for (const _ of [1, 2]) await alice.click(button);
+    assert.equal(await alice.read(`document.querySelector('#keys').open && ${label}`), 'Use this password');
+    assert.deepEqual(alice.problems, []);
+  }),
+);
+
 /**
  * Takes the place of the passkeys of the browser, because nobody can touch a sensor here. `asked` lists the passkeys that
  * the page has asked for each time. If it leaves the choice to the browser, somebody closes the prompt.

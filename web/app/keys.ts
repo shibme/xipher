@@ -4,6 +4,7 @@ import { scramble, settle } from '../src/client/scramble.ts';
 import { iconMarkup } from '../src/client/symbols.ts';
 import { closeDialog, onLeave, openDialog } from './dialogs.ts';
 import { initials, isGroup, keyState, kindOfKey, ownerName, providerHost, refreshIdentity } from './identity.ts';
+import { findProblem, type Problem } from './password.ts';
 import { showToast } from './toast.ts';
 
 type PageName = 'profile' | 'choose' | 'passkey' | 'password' | 'secret';
@@ -134,7 +135,7 @@ const prepare: Record<PageName, () => Promise<void> | void> = {
     await warnBeforeReplacing('passkey');
   },
   async password() {
-    complain('password', '');
+    warnAbout('');
     revealPassword(false);
     await warnBeforeReplacing('password');
   },
@@ -213,11 +214,27 @@ function complain(form: 'password' | 'secret', text: string): void {
   if (text) replay(one('.sheet-foot', page(form)), 'shaken');
 }
 
+const PROBLEMS: Record<Problem, string> = {
+  short: 'It is better to take at least 15 characters, or 10 with a capital letter, a small letter, a number and something else.',
+  few: 'This is easy to guess, because it has fewer than 5 different characters.',
+  numbers: 'This is easy to guess, because it only has numbers and signs.',
+  common: 'This is easy to guess, because it only has common words or rows of the keyboard.',
+};
+/** Somebody has seen what is wrong with this password. If they still want it, they may have messages for it. */
+let doubtful = '';
+function warnAbout(password: string, problem?: Problem): void {
+  doubtful = password;
+  one('[type=submit] span', page('password')).textContent = problem ? 'Use it anyway' : 'Use this password';
+  complain('password', problem ? `${PROBLEMS[problem]} Only use it if you already have messages for it.` : '');
+}
+
 async function save(form: 'password' | 'secret'): Promise<void> {
   const value = field(form === 'password' ? '#password' : '#secret').value.trim();
   const isKey = value.startsWith('XSK_');
   if (form === 'secret' && !isKey) return complain(form, 'A secret key starts with XSK_.');
   if (!isKey && value.length < 8) return complain(form, 'Take at least 8 characters.');
+  const problem = isKey || value === doubtful ? undefined : findProblem(value);
+  if (problem && (await getExistingXipherSecret()) !== value) return warnAbout(value, problem);
   const button = one<HTMLButtonElement>('[type=submit]', page(form));
   const label = one('span', button);
   const words = label.textContent;
@@ -391,6 +408,9 @@ dialog.addEventListener('submit', (event) => {
   if (form.dataset.form === 'passkey') void withPasskey('create', () => setupPasskey(field('#passkey-name').value.trim() || null));
   else if (form.dataset.form) void save(form.dataset.form as 'password' | 'secret');
   else field('#my-name').blur();
+});
+field('#password').addEventListener('input', () => {
+  if (doubtful) warnAbout('');
 });
 field('#my-name').addEventListener('change', () => void saveName());
 field('#my-time').addEventListener('change', async ({ target }) => {

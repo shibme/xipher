@@ -21,6 +21,8 @@ https://xipher.org/AGENTS.md instead — this file is about changing the code.
   - `rust/crates/xipher-wasm/` — WASM entry points and `loader.js`.
   - `rust/crates/xipher-capi/` — C shared-library entry points and `xipher.h`.
 - `testdata/compat/vectors.json` — Go-generated compatibility vectors consumed by Go and Rust tests.
+- `testdata/passwords.json` — examples for the rule about weak passwords. It exists twice, in
+  `rust/crates/xipher-cli/src/password.rs` and `web/app/password.ts`, and both have to agree.
 - `web/` — the static site and the web app (served by Cloudflare Pages), built with Node 24 or later into `web/build/`.
   - `web/content/docs.md` — the documentation: the only source for `/docs/`, `/docs.md`, and the search.
   - `web/src/` — page templates (`pages/`), styles (`styles/`), scripts for all pages (`client/`), and the checks (`check.ts`).

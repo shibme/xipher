@@ -7,11 +7,12 @@ use xipher_runtime as rt;
 
 use crate::cli::*;
 use crate::fileio::{ThresholdFileWriter, go_open_error, write_file_0600};
-use crate::input::{get_hidden_input, get_visible_input, pwd_check, read_stdin_to_end};
+use crate::input::{get_hidden_input, get_visible_input, read_stdin_to_end};
 use crate::key::{
     ENVAR_XIPHER_SECRET, KeyOptions, XIPHER_PUB_KEY_FILE_EXT, check_password_in_variable,
     find_secret_key, key_for_encryption, secret_in_variable,
 };
+use crate::password;
 use crate::util::{fail, print_subcommand_help, to_json_string};
 use crate::webauth::get_secret_key_from_web_auth;
 
@@ -99,7 +100,7 @@ fn ask_for_new_secret(ignore_password_policy: bool) -> Result<String, String> {
         return Ok(key);
     }
     if !ignore_password_policy {
-        pwd_check(&secret)?;
+        password::check(&secret, false)?;
     }
     let confirmed = get_hidden_input("Confirm password or secret key: ", &otherwise)?;
     if input != confirmed {
