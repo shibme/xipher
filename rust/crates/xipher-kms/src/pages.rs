@@ -51,11 +51,12 @@ impl Page<'_> {
             style = include_str!("../assets/page.css"),
             common = include_str!("../assets/page.js"),
             script = self.script,
+            effects = include_str!("../assets/effects.js"),
             data = script_safe_json(&data),
             nonce = nonce,
         );
         let csp = format!(
-            "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src {}; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+            "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src {}; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
             self.connect
         );
         let mut response = html_response(StatusCode::OK, page, &csp);

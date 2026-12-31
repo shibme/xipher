@@ -1750,4 +1750,4 @@ Xipher builds on the ideas and the work of others:
 - [Retriever](https://retriever.corgea.io/), for the idea of exchanging secrets with a website.
 - [StreamSaver.js](https://github.com/jimmywarting/StreamSaver.js), which saves large files in browsers that can't do it on their own.
 - [age](https://github.com/FiloSottile/age), for its use of X25519 and ChaCha20-Poly1305.
-- [Mona Sans](https://github.com/github/mona-sans), the typeface of this website.
+- [Mona Sans](https://github.com/github/mona-sans), the typeface of this website and of XKMS.

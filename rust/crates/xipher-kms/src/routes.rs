@@ -1,6 +1,7 @@
 pub(crate) const HEALTH: &str = "/health";
 pub(crate) const FAVICON_SVG: &str = "/favicon.svg";
 pub(crate) const FAVICON_ICO: &str = "/favicon.ico";
+pub(crate) const FONT: &str = "/fonts/{asset}";
 pub(crate) const ROOT: &str = "/";
 pub(crate) const LOGIN: &str = "/login";
 pub(crate) const CALLBACK: &str = "/callback";

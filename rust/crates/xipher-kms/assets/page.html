@@ -7,6 +7,7 @@
 <title>{title} · Xipher KMS</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="preload" href="/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
 <style nonce="{nonce}">
 {style}</style>
 </head>
@@ -25,8 +26,8 @@
 <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></symbol>
 <symbol id="warning" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4zM12 10v4.2M12 16.8h.01"/></symbol>
 </defs></svg>
-<div class="letters" aria-hidden="true"></div>
-<main class="card">
+<canvas class="stream" data-stream="quiet" aria-hidden="true"></canvas>
+<main class="card glass">
 <div class="brand"><svg class="logo" viewBox="2 2 16 16" aria-hidden="true"><path class="left" d="M2 2H7L10 7H10.25V8.016A2 2 0 0 0 9.23 11.85L8 18H2L6 10Z"/><path class="right" d="M10 7L13 2H18L14 10L18 18H12L10.77 11.85A2 2 0 0 0 10 8Z"/></svg>Xipher KMS</div>
 <div class="step">
 {content}</div>
@@ -41,5 +42,7 @@
 const XKMS = {data};
 {common}
 {script}</script>
+<script nonce="{nonce}">
+{effects}</script>
 </body>
 </html>

@@ -159,7 +159,10 @@ function writeMessages(): Uint8Array {
   return Uint8Array.from(MESSAGES.flatMap((_, index) => Array.from(writeRow(index), (letter) => codes.get(letter) ?? codes.get(' ')!)));
 }
 
-export function stream(canvas: HTMLCanvasElement): void {
+/** The rays meet at the first of these that can be seen. */
+const EYES = ['[data-emblem], .route b, .outcome', '.task-card'];
+
+export function stream(canvas: HTMLCanvasElement, meetAt = EYES): void {
   const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'low-power' });
   // Without it, the page has its colors, and that is enough.
   if (!gl) return;
@@ -205,8 +208,7 @@ export function stream(canvas: HTMLCanvasElement): void {
   const root = document.documentElement;
   const section = canvas.parentElement!;
   const isQuiet = canvas.dataset.stream === 'quiet';
-  /** Where the rays meet: at the first of these that can be seen. */
-  const eyes = ['[data-emblem], .route b, .outcome', '.task-card'].flatMap((selector) => [...section.querySelectorAll(selector)]);
+  const eyes = meetAt.flatMap((selector) => [...section.querySelectorAll(selector)]);
   const eye = { x: NaN, y: NaN };
   const words = section.querySelector('[data-words]');
   const pointer = { x: 0, y: 0, toX: 0, toY: 0, power: 0, isHere: false };

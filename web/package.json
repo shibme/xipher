@@ -6,6 +6,7 @@
     "build": "node build.ts",
     "start": "node serve.ts",
     "check": "tsc",
+    "xkms": "node xkms.ts",
     "test": "node --test \"test/*.test.ts\""
   },
   "engines": {

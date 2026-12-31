@@ -325,7 +325,7 @@ async fn send(xkms: &axum::Router, method: &str, path: &str, token: &str) -> (u1
 
 /// What XKMS says to the script of a page.
 fn read_page(page: &str) -> Value {
-    assert_eq!(page.matches("<script").count(), 1, "{page}");
+    assert_eq!(page.matches("<script").count(), 2, "{page}");
     let (_, rest) = page.split_once("\nconst XKMS = ").unwrap();
     let (data, _) = rest.split_once(";\n").unwrap();
     serde_json::from_str(data).unwrap()

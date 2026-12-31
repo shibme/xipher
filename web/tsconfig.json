@@ -14,5 +14,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["app/**/*.ts", "build.ts", "serve.ts", "src", "test"]
+  "include": ["app/**/*.ts", "build.ts", "serve.ts", "xkms.ts", "src", "test"]
 }

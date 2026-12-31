@@ -16,7 +16,8 @@ https://xipher.org/AGENTS.md instead — this file is about changing the code.
   - `rust/crates/xipher-kms/` — XKMS server (`src/server.rs` route table, `src/config.rs` schema,
     `src/credential.rs` derivation, `src/seed.rs` master seed, `assets/openapi.json`; docs UI embedded from
     `assets/rapidoc/`). `src/pages.rs` puts the pages for people together: `assets/page.*` is what all have in common, and
-    `home`, `login`, `consent` and `problem` are the pages.
+    `home`, `login`, `consent` and `problem` are the pages. `assets/effects.js` and `assets/fonts/` come from the website: change
+    `web/src/client/effects.ts` and what it imports, and then run `npm --prefix web run xkms`. A sign-in has to work without them.
   - `rust/crates/xipher-wasm/` — WASM entry points and `loader.js`.
   - `rust/crates/xipher-capi/` — C shared-library entry points and `xipher.h`.
 - `testdata/compat/vectors.json` — Go-generated compatibility vectors consumed by Go and Rust tests.
@@ -46,6 +47,7 @@ npm --prefix web ci                                    # once, for everything be
 npm --prefix web start                                 # preview on http://localhost:4382/, rebuilds on every change
 npm --prefix web run check                             # types
 npm --prefix web run build                             # web/build; fails on broken links, missing ids, or inline code
+npm --prefix web run xkms                              # gives XKMS the effects and the typeface of the website
 npm --prefix web test                                  # needs web/wasm and Chrome for the browser test, else skips it
 sh rust/scripts/gen-capi-header.sh                     # regenerate C header (needs cbindgen)
 ```

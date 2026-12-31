@@ -610,14 +610,38 @@ async fn pages_only_run_their_own_code() {
         let (_, rest) = policy.split_once("'nonce-").unwrap();
         let (nonce, _) = rest.split_once('\'').unwrap();
         assert!(nonces.insert(nonce.to_string()), "{address} has an old one");
-        for tag in ["script", "style"] {
+        // The effects have a script of their own, so that a sign-in works without them.
+        for (tag, count) in [("script", 2), ("style", 1)] {
             let allowed = format!("<{tag} nonce=\"{nonce}\">");
-            assert_eq!(page.matches(&allowed).count(), 1, "{address}");
-            assert_eq!(page.matches(&format!("<{tag}")).count(), 1, "{address}");
-            assert_eq!(page.matches(&format!("</{tag}")).count(), 1, "{address}");
+            assert_eq!(page.matches(&allowed).count(), count, "{address}");
+            assert_eq!(page.matches(&format!("<{tag}")).count(), count, "{address}");
+            assert_eq!(
+                page.matches(&format!("</{tag}")).count(),
+                count,
+                "{address}"
+            );
         }
         assert!(policy.starts_with("default-src 'none';") && !policy.contains("unsafe"));
         assert!(!page.contains(" style=") && !page.contains(" onclick="));
+    }
+}
+
+#[tokio::test]
+async fn the_typeface_comes_with_its_license() {
+    let app = server_with_pages();
+    let (_, policy, page) = browse(&app, "/").await;
+    assert!(page.contains("url(/fonts/mona-sans.woff2)") && policy.contains("font-src 'self';"));
+    for (name, status, kind) in [
+        ("mona-sans.woff2", 200, "font/woff2"),
+        ("LICENSE.txt", 200, "text/plain; charset=utf-8"),
+        ("other.woff2", 404, "text/plain; charset=utf-8"),
+    ] {
+        let request = Request::builder()
+            .uri(format!("/fonts/{name}"))
+            .body(axum::body::Body::empty());
+        let response = app.clone().oneshot(request.unwrap()).await.unwrap();
+        assert_eq!(response.status(), status, "{name}");
+        assert_eq!(response.headers()[header::CONTENT_TYPE], kind, "{name}");
     }
 }
 
@@ -769,6 +793,7 @@ fn openapi_contract_matches_routes() {
         "GET /{$}",
         "GET /favicon.svg",
         "GET /favicon.ico",
+        "GET /fonts/{asset}",
         "OPTIONS /xpk/",
     ];
     for pattern in undocumented {

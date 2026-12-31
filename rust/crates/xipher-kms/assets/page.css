@@ -1,9 +1,41 @@
-/* What all pages of XKMS have in common. The colors are those of the web app: blue is encrypted, green is readable. */
+/* What all pages of XKMS have in common. They look like the website: blue is encrypted, green is readable. */
+@font-face {
+  font-family: Mona;
+  src: url(/fonts/mona-sans.woff2) format('woff2');
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+@font-face {
+  /* Takes the same room as the real font, so nothing moves when that arrives. */
+  font-family: 'Mona Fallback';
+  src: local('Arial'), local('Liberation Sans'), local('Helvetica Neue');
+  size-adjust: 103%;
+  ascent-override: 106%;
+  descent-override: 31%;
+}
+@font-face {
+  font-family: 'Mona Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
+  font-weight: 560 900;
+  size-adjust: 100.5%;
+  ascent-override: 108%;
+  descent-override: 32%;
+}
+@font-face {
+  /* The same for headings, which are wider. */
+  font-family: 'Mona Wide Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
+  font-weight: 560 900;
+  size-adjust: 111%;
+  ascent-override: 98%;
+  descent-override: 29%;
+}
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f4f6fa, #0b0e14);
   --surface: light-dark(#ffffff, #121722);
-  --card: light-dark(rgb(255 255 255 / 0.84), rgb(17 23 35 / 0.82));
+  --card: light-dark(rgb(255 255 255 / 0.72), rgb(17 23 35 / 0.68));
   --card-edge: light-dark(rgb(255 255 255 / 0.95), rgb(196 222 255 / 0.17));
   --line: light-dark(rgb(14 38 84 / 0.11), rgb(178 208 255 / 0.1));
   --line-strong: light-dark(rgb(14 38 84 / 0.22), rgb(178 208 255 / 0.2));
@@ -14,6 +46,7 @@
   --blue-a: light-dark(#00a3ee, #00ddff);
   --blue-b: light-dark(#0a4bff, #5b8cff);
   --wash: light-dark(rgb(0 98 224 / 0.075), rgb(108 211 255 / 0.1));
+  --glow: light-dark(rgb(0 128 255 / 0.85), rgb(108 211 255 / 0.8));
   --cipher: light-dark(#1d5fc4, #8fc9f5);
   --open: light-dark(#0b6b47, #7fdcb1);
   --open-wash: light-dark(rgb(11 122 80 / 0.09), rgb(127 220 177 / 0.11));
@@ -24,11 +57,19 @@
   --button-b: light-dark(#0a4bff, #5b9dff);
   --button-text: light-dark(#ffffff, #03121f);
   --button-glow: light-dark(rgb(0 82 224 / 0.62), rgb(0 178 255 / 0.42));
-  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --sans: Mona, 'Mona Fallback', system-ui, sans-serif;
+  --wide-sans: Mona, 'Mona Wide Fallback', system-ui, sans-serif;
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace;
   --ease: cubic-bezier(0.2, 0.75, 0.2, 1);
   --spring: linear(0, 0.35 8%, 0.79 18%, 1.04 28%, 1.09 34%, 1.05 46%, 0.99 62%, 1);
+  /* 1 in the dark and 0 in the light, for the letters behind the card. */
+  --dark: 0;
   accent-color: var(--blue);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --dark: 1;
+  }
 }
 *,
 ::before,
@@ -69,11 +110,16 @@ a {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
-h1 {
-  font-size: 1.6rem;
-  font-weight: 720;
+h1,
+h2 {
+  font-family: var(--wide-sans);
+  font-stretch: 112%;
+  font-weight: 680;
   letter-spacing: -0.03em;
   line-height: 1.15;
+}
+h1 {
+  font-size: 1.6rem;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
@@ -100,50 +146,26 @@ strong {
   stroke-linejoin: round;
 }
 
-/* The letters behind the card: somebody can read them on the left, and nobody on the right. */
-.letters {
+/* The letters behind the card come up slowly. Without WebGL, the colors behind them are enough. */
+.stream {
   position: fixed;
   inset: 0;
   z-index: -1;
-  overflow: hidden;
-  perspective: 900px;
+  width: 100%;
+  /* The bars of a phone come and go, and the letters keep their size. */
+  height: 100lvh;
+  opacity: 0;
+  -webkit-mask: linear-gradient(#000 62%, transparent 98%);
+  mask: linear-gradient(#000 62%, transparent 98%);
+  transition: opacity 1.4s;
   pointer-events: none;
-  user-select: none;
 }
-.letters pre {
-  position: absolute;
-  top: 50%;
-  width: 760px;
-  font: 600 1.12rem/2.5 var(--mono);
-  letter-spacing: 0.06em;
-  white-space: pre;
-}
-.letters pre:first-child {
-  right: calc(50% + 130px);
-  color: var(--open);
-  opacity: 0.4;
-  text-align: right;
-  transform: translateY(-50%) rotateY(48deg);
-  transform-origin: 100% 50%;
-  -webkit-mask: linear-gradient(270deg, transparent 8%, #000 62%);
-  mask: linear-gradient(270deg, transparent 8%, #000 62%);
-}
-.letters pre:last-child {
-  left: calc(50% + 130px);
-  color: var(--cipher);
-  opacity: 0.46;
-  transform: translateY(-50%) rotateY(-48deg);
-  transform-origin: 0 50%;
-  -webkit-mask: linear-gradient(90deg, transparent 8%, #000 62%);
-  mask: linear-gradient(90deg, transparent 8%, #000 62%);
-}
-@media (max-width: 760px) {
-  .letters {
-    display: none;
-  }
+.stream.ready {
+  opacity: 1;
 }
 
 .card {
+  position: relative;
   width: min(468px, 100%);
   padding: 28px 30px 30px;
   border: 1px solid transparent;
@@ -157,6 +179,19 @@ strong {
     inset 0 1px 0 var(--card-edge),
     0 2px 4px var(--shade),
     0 40px 80px -40px var(--shade-deep);
+}
+/* A light that follows the pointer along the edge */
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  background: radial-gradient(240px circle at var(--px, -400px) var(--py, -400px), var(--glow), transparent 72%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
 }
 .brand {
   display: flex;
@@ -452,6 +487,7 @@ h1 + p {
   margin-top: 22px;
 }
 .button {
+  position: relative;
   display: inline-flex;
   flex: 1 1 130px;
   align-items: center;
@@ -459,6 +495,7 @@ h1 + p {
   gap: 9px;
   min-height: 48px;
   padding: 9px 18px;
+  overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: 14px;
   background: light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.05));
@@ -484,6 +521,16 @@ h1 + p {
     inset 0 1px 0 rgb(255 255 255 / 0.34),
     0 12px 26px -14px var(--button-glow);
   color: var(--button-text);
+}
+/* A shine that runs over it */
+.button.primary::before {
+  content: '';
+  position: absolute;
+  inset: -40% auto -40% -30%;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+  rotate: 18deg;
+  opacity: 0;
 }
 @media (hover: hover) {
   .button:hover {
@@ -540,8 +587,7 @@ h1 + p {
   border-top: 1px solid var(--line);
 }
 h2 {
-  font-size: 1.16rem;
-  font-weight: 680;
+  font-size: 1.12rem;
   letter-spacing: -0.02em;
 }
 h2 + p {
@@ -604,6 +650,7 @@ h2 + p {
 .outcome .icon {
   width: 32px;
   height: 32px;
+  stroke-dasharray: 60;
 }
 .reason {
   margin-top: 18px;
@@ -646,8 +693,11 @@ h2 + p {
   .card > :is(.step, .wait) {
     animation: rise 0.45s var(--ease);
   }
-  .letters pre {
-    animation: appear 1.6s backwards;
+  .outcome {
+    animation: pop 0.6s var(--spring);
+  }
+  .outcome .icon {
+    animation: draw 0.7s 0.15s var(--ease) backwards;
   }
   .brand .left {
     animation: join-left 0.8s var(--spring) backwards;
@@ -674,8 +724,32 @@ h2 + p {
     translate: 0 14px;
   }
 }
-@keyframes appear {
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .button.primary:not(:disabled):hover::before {
+    animation: sheen 0.9s var(--ease);
+  }
+}
+@keyframes pop {
   from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 60;
+  }
+}
+@keyframes sheen {
+  0% {
+    left: -30%;
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    left: 115%;
     opacity: 0;
   }
 }

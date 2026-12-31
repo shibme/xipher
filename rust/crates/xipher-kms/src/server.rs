@@ -9,7 +9,7 @@ use crate::oidc::{Authenticator, Identity, verify_any};
 use crate::pages::{self, explain_errors};
 use crate::routes::{
     API_CATALOG, CALLBACK, CANCEL, CREDENTIAL_GROUP, CREDENTIAL_SERVICE, CREDENTIAL_USER, DOCS,
-    DOCS_ASSET, FAVICON_ICO, FAVICON_SVG, HEALTH, LOGIN, OPENAPI, ROOT, public_key_route,
+    DOCS_ASSET, FAVICON_ICO, FAVICON_SVG, FONT, HEALTH, LOGIN, OPENAPI, ROOT, public_key_route,
 };
 use crate::security::{
     DEFAULT_CSP, allow_public_cors, clean_path_redirect, html_response, path_redirect,
@@ -89,6 +89,7 @@ impl Server {
             ("GET".to_string(), HEALTH.to_string()),
             ("GET".to_string(), FAVICON_SVG.to_string()),
             ("GET".to_string(), FAVICON_ICO.to_string()),
+            ("GET".to_string(), FONT.to_string()),
             ("GET".to_string(), "/{$}".to_string()),
             ("GET".to_string(), LOGIN.to_string()),
             ("GET".to_string(), CALLBACK.to_string()),
@@ -168,6 +169,7 @@ impl Server {
             .route(HEALTH, get(handle_health))
             .route(FAVICON_SVG, get(handle_favicon))
             .route(FAVICON_ICO, get(handle_favicon))
+            .route(FONT, get(handle_font))
             .route(ROOT, get(handle_root))
             .route(LOGIN, get(handle_login))
             .route(CALLBACK, get(handle_callback))
@@ -879,14 +881,22 @@ async fn handle_docs() -> Response {
 }
 
 async fn handle_docs_asset(Path(asset): Path<String>) -> Response {
-    let Some((bytes, ct)) = assets::rapidoc_asset(&asset) else {
+    file(assets::rapidoc_asset(&asset), "public, max-age=3600")
+}
+
+/// It hardly ever changes, so browsers keep it for 30 days.
+async fn handle_font(Path(asset): Path<String>) -> Response {
+    file(assets::font_asset(&asset), "public, max-age=2592000")
+}
+
+/// A file that is a part of the program, if there is one.
+fn file(asset: Option<(&'static [u8], &str)>, caching: &'static str) -> Response {
+    let Some((bytes, ct)) = asset else {
         return text_error(StatusCode::NOT_FOUND, "404 page not found");
     };
-    let mut res = response(StatusCode::OK, Some(ct), bytes.to_vec());
-    res.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=3600"),
-    );
+    let mut res = response(StatusCode::OK, Some(ct), bytes);
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static(caching));
     res
 }
 

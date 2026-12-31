@@ -91,12 +91,5 @@ function say(text, isBad = true) {
   });
 }
 
-// Readable on the left, and ciphertext on the right
-const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-const NOTES = ['the code for the door is 4711', 'db password: tiger-moon-42', 'see you on friday at eight', 'api_key=9f3b7c21d04e', 'the results are in, call me', 'ssh deploy@example.com', 'wifi: correct horse battery', 'my new address is a secret', 'invoice 2207 is still open'];
-const cipher = () => Array.from(crypto.getRandomValues(new Uint8Array(44)), (value) => LETTERS[value % 32]).join('');
-const lines = Array.from({ length: Math.ceil(innerHeight / 38) }, (_, index) => index);
-one('.letters').append(make('pre', '', lines.map((index) => `${NOTES[(index * 5) % NOTES.length]}   ${NOTES[(index * 7 + 3) % NOTES.length]}`).join('\n')), make('pre', '', lines.map(cipher).join('\n')));
-
 // Somebody who comes back with the back button gets the page, and not the wait.
 addEventListener('pageshow', (event) => event.persisted && location.reload());
