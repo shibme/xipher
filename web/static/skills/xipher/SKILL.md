@@ -47,8 +47,10 @@ xipher encrypt text --fetch -k "alice.example.com" -t "message"
 xipher keygen --auto --json
 ```
 
-`-k` accepts a public key, a secret key, a password, or a URL/domain. Always add `--fetch` for a domain:
-without it, Xipher asks whether it is an address or a password, and fails if nobody can answer.
+`-k` accepts a public key, a link or a file with one, a URL/domain, or a secret key. Always add `--fetch` for a
+domain: without it, Xipher asks whether it is an address, and fails if nobody can answer. Anything else fails,
+too: a password belongs in `XIPHER_SECRET`, or needs `--fetch=false`. Up to version 2.2.0, `-k` took a file name
+or a typo for a password without saying so, so never use `-k <file>` there.
 
 Without a person, set `XIPHER_SECRET` to the secret key or the password. Every command uses it instead of
 asking: `keygen` for the public key, `decrypt`, and `encrypt` if there is no `-k`. Up to version 2.0.0,

@@ -61,10 +61,10 @@ pub struct KeygenArgs {
 
 #[derive(Parser, Debug)]
 pub struct EncryptArgs {
-    /// Public key, secret key, password, or a URL/domain serving a public key (default: the variable XIPHER_SECRET)
+    /// Public key, secret key, a file with a public key, or a URL/domain serving one (default: the variable XIPHER_SECRET)
     #[arg(long, short = 'k', global = true)]
     pub key: Option<String>,
-    /// Fetch the public key from the URL or domain in --key; with --fetch=false, the value is a password
+    /// Fetch the public key from the URL or domain in --key; with --fetch=false, the value is a key or a password
     #[arg(long, global = true, num_args = 0..=1, default_missing_value = "true", value_name = "true|false", hide_possible_values = true, hide_default_value = true, require_equals = true, action = ArgAction::Set)]
     pub fetch: Option<bool>,
     /// Skip the password policy check

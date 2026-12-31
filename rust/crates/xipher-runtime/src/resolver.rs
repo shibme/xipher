@@ -2,7 +2,6 @@ use crate::error::{Error, Result};
 use crate::keys::get_sanitised_value;
 use serde::Deserialize;
 use std::collections::{HashMap, VecDeque};
-#[cfg(feature = "http")]
 use std::io::Read;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -113,7 +112,8 @@ fn cache() -> &'static Mutex<PublicKeyCache> {
     CACHE.get_or_init(|| Mutex::new(PublicKeyCache::new()))
 }
 
-pub(crate) fn is_key_url(raw: &str) -> bool {
+/// Whether this is the complete address of a public key.
+pub fn is_key_url(raw: &str) -> bool {
     raw.trim().starts_with(KEY_URL_PREFIX)
 }
 
@@ -276,6 +276,24 @@ fn parse_published_key(body: &[u8]) -> Result<(String, String)> {
     crate::error::msg("the URL did not serve a valid public key")
 }
 
+/// Reads no more than a public key needs. If there is more, the result is `None`.
+fn read_published_key(source: impl Read) -> std::io::Result<Option<Vec<u8>>> {
+    let mut body = Vec::new();
+    source
+        .take((MAX_KEY_RESPONSE_BYTES + 1) as u64)
+        .read_to_end(&mut body)?;
+    Ok((body.len() <= MAX_KEY_RESPONSE_BYTES).then_some(body))
+}
+
+/// The public key in a file, and the name of its owner. The file can contain whatever an address can serve.
+pub fn read_public_key_from_file(path: &std::path::Path) -> Result<(String, String)> {
+    let body = std::fs::File::open(path)
+        .and_then(read_published_key)
+        .map_err(|e| Error::Message(format!("failed to read the file with the public key: {e}")))?;
+    body.and_then(|body| parse_published_key(&body).ok())
+        .ok_or_else(|| Error::Message("the file does not contain a public key".into()))
+}
+
 #[cfg(feature = "http")]
 fn http_client() -> Result<reqwest::blocking::Client> {
     let policy = reqwest::redirect::Policy::custom(|attempt| {
@@ -311,17 +329,14 @@ fn fetch_one_url(resolved_url: &str) -> Result<(String, String)> {
             resp.status()
         ));
     }
-    let mut body = Vec::new();
-    resp.take((MAX_KEY_RESPONSE_BYTES + 1) as u64)
-        .read_to_end(&mut body)
-        .map_err(|e| {
-            Error::Message(format!(
-                "failed to read public key from {resolved_url}: {e}"
-            ))
-        })?;
-    if body.len() > MAX_KEY_RESPONSE_BYTES {
+    let body = read_published_key(resp).map_err(|e| {
+        Error::Message(format!(
+            "failed to read public key from {resolved_url}: {e}"
+        ))
+    })?;
+    let Some(body) = body else {
         return crate::error::msg("public key response exceeded the size limit");
-    }
+    };
     let (pk, name) = parse_published_key(&body)?;
     cache()
         .lock()

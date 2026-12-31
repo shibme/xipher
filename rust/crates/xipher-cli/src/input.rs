@@ -78,28 +78,6 @@ pub(crate) fn get_hidden_input(prompt: &str, otherwise: &str) -> Result<Vec<u8>,
     Ok(input.into_bytes())
 }
 
-pub(crate) fn get_password_or_secret_key_from_user(
-    confirm: bool,
-    ignore_policy_check: bool,
-    otherwise: &str,
-) -> Result<Vec<u8>, String> {
-    let password_or_secret_key = get_hidden_input("Enter a password or secret key: ", otherwise)?;
-    let as_str = String::from_utf8_lossy(&password_or_secret_key).to_string();
-    if xipher::SecretKey::is_secret_key_str(&as_str) {
-        return Ok(password_or_secret_key);
-    }
-    if !ignore_policy_check {
-        pwd_check(&as_str)?;
-    }
-    if confirm {
-        let confirm_password = get_hidden_input("Confirm password or secret key: ", otherwise)?;
-        if password_or_secret_key != confirm_password {
-            return Err("passwords do not match".into());
-        }
-    }
-    Ok(password_or_secret_key)
-}
-
 pub(crate) fn read_stdin_to_end() -> Result<Vec<u8>, String> {
     let mut input = Vec::new();
     io::stdin()

@@ -2,6 +2,7 @@ mod cli;
 mod commands;
 mod fileio;
 mod input;
+mod key;
 mod util;
 mod webauth;
 

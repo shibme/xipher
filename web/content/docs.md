@@ -344,6 +344,9 @@ xipher encrypt text -t "Secret message"
 # Text for somebody else, with their public key
 xipher encrypt text -k "XPK_..." -t "Secret message"
 
+# The same with a file that contains their public key
+xipher encrypt text -k alice.xpk -t "Secret message"
+
 # Text from another program
 echo "piped secret" | xipher encrypt text -t -
 
@@ -356,16 +359,31 @@ cat backup.tar | xipher encrypt stream -k "XPK_..." > backup.tar.xipher
 
 | Option | Short | What it does |
 | --- | --- | --- |
-| `--key` | `-k` | A public key, a secret key, a password, or the [address of a public key](#keyref-overview). Without it, Xipher uses the variable [`XIPHER_SECRET`](#cli-env), or asks. |
+| `--key` | `-k` | [Whose key it is](#cli-key): a public key, a link or a file with one, the [address of one](#keyref-overview), or a secret key. Without it, Xipher uses the variable [`XIPHER_SECRET`](#cli-env), or asks. |
 | `--text` | `-t` | The text to encrypt, or `-` for the standard input (`text` only) |
 | `--file` | `-f` | The file to encrypt (`file` only) |
 | `--out` | `-o` | The file to write (`file` only) |
 | `--overwrite` | | Replaces the output file if there is one (`file` only) |
-| `--fetch` | | Takes `--key` as an [address](#keyref-overview) and loads the public key without asking. With `--fetch=false`, it is a password. |
+| `--fetch` | | Takes `--key` as an [address](#keyref-overview) and loads the public key without asking. With `--fetch=false`, it is a key or a password, and Xipher doesn't look for anything else. |
 | `--compress` | | Compresses before it encrypts (`file` and `stream`; text is always compressed) |
 | `--xiphertext` | | Writes `XCT_…` text instead of bytes (`file` and `stream`) |
 | `--web-auth` | `-w` | Gets your own key [from the browser](#cli-webauth) |
 | `--ignore-password-policy` | | Accepts weak passwords |
+
+<a id="cli-key"></a>
+
+#### What --key can be
+
+<!-- also: recipient, xpk file -->
+
+Xipher takes the first of these that fits:
+
+1. **A key**, public or secret, or a link that contains a public key.
+2. **An address** that starts with `https://`. Xipher [loads the public key](#keyref-overview) from there.
+3. **A file** with a public key, for example from `keygen --public-key-file`. It can contain the same as [an address](#keyref-format). Xipher says which file it has used. If the name looks like a domain and doesn't end with `.xpk`, write `./` in front of it.
+4. **A domain** such as `alice.example.com`. Xipher asks first, unless you add `--fetch`.
+
+Everything else is an error, and so is a key that isn't complete. Otherwise, a file that doesn't exist would become a password that anybody can guess. If you really mean a password, put it into the variable [`XIPHER_SECRET`](#cli-env), or add `--fetch=false`.
 
 <a id="cli-decrypt"></a>
 
@@ -425,7 +443,7 @@ xipher decrypt text --web-auth --xipher-url "https://xipher.example.com" -c "XCT
 | `--xipher-url` | The address of the web app (`https://xipher.org` unless you change it) |
 
 > [!NOTE]
-> The command only listens on your own computer (`127.0.0.1`), and it gives up after three minutes. Your secret key is never written to a disk. `--web-auth` always gets your own key, so it can't be combined with the public key of somebody else.
+> The command only listens on your own computer (`127.0.0.1`), and it gives up after three minutes. Your secret key is never written to a disk. `--web-auth` always gets your own key, so it can't be combined with `--key` or `--fetch`.
 
 <a id="cli-env"></a>
 
@@ -493,7 +511,7 @@ xipher encrypt text -k "alice.example.com" -t "Secret message"
 # > 'alice.example.com' looks like a domain. Fetch the public key from it? [y/N]:
 ```
 
-- In a **script**, nobody can answer that question. There, a domain without `--fetch` is an error. If it really is a password, say so with `--fetch=false`.
+- In a **script**, nobody can answer that question. There, a domain without `--fetch` is an error. If it really is a password, say so with `--fetch=false`. [What `--key` can be](#cli-key) lists everything else.
 - For a **domain** such as `alice.example.com`, Xipher looks at the [well-known path](#keyref-format) of that domain.
 - For an **address with a path** such as `example.com/alice`, it first looks exactly there, and then at the well-known path below it: `example.com/alice/.well-known/xipher`.
 - Only `https://` is allowed. The one exception is your own computer (`localhost`, `127.0.0.1` and `::1`), for development.

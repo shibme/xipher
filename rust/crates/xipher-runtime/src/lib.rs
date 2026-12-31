@@ -14,7 +14,10 @@ pub use keys::{
 };
 #[cfg(feature = "http")]
 pub use resolver::fetch_public_key_from_url;
-pub use resolver::{clear_key_cache, public_looks_like_domain, resolve_key_for_encryption};
+pub use resolver::{
+    clear_key_cache, is_key_url, public_looks_like_domain, read_public_key_from_file,
+    resolve_key_for_encryption,
+};
 pub use stream::{SharedBuffer, StreamDecryptor, StreamEncryptor};
 
 #[cfg(test)]

@@ -51,6 +51,9 @@ xipher decrypt file -f report.pdf.xipher
 cat backup.tar | xipher encrypt stream -k "XPK_..." > backup.tar.xipher
 cat backup.tar.xipher | xipher decrypt stream > backup.tar
 
+# A public key from a file
+xipher encrypt text -k ./alice.xpk -t "message"
+
 # Fetch a published key instead of pasting one
 xipher encrypt text --fetch -k "alice.example.com" -t "message"
 
@@ -63,7 +66,7 @@ cat data.bin | xipher encrypt stream > data.bin.xipher
 
 Every command uses `XIPHER_SECRET` instead of asking: `keygen` derives the public key from it, `decrypt` decrypts with it, and `encrypt` encrypts with it if there is no `-k`. Explicit options win: `-k`, `--fetch`, `--web-auth`, and `--auto` for `keygen`. Without the variable and without a terminal, a command that would have to ask fails. Up to version 2.0.0, `keygen`, `encrypt text` and `encrypt file` ignored the variable.
 
-Symmetry: `-k` accepts a public key (asymmetric), a secret key (symmetric), a password, or a URL/domain. Only a public key can be shared with a sender. Always add `--fetch` for a domain: without it, Xipher asks whether it is an address or a password, and fails if nobody can answer.
+Symmetry: `-k` accepts a public key or a link with one (asymmetric), a file that contains a public key, a URL/domain, or a secret key (symmetric). Only a public key can be shared with a sender. Always add `--fetch` for a domain: without it, Xipher asks whether it is an address, and fails if nobody can answer. Anything else fails, too: a password belongs in `XIPHER_SECRET`, or needs `--fetch=false`. Up to version 2.2.0, `-k` took a file name or a typo for a password without saying so; never use `-k <file>` there. See `https://xipher.org/docs.md#cli-key`.
 
 ## Safety rules for agents
 
@@ -71,7 +74,7 @@ Symmetry: `-k` accepts a public key (asymmetric), a secret key (symmetric), a pa
 - **Never put a secret key or password in a URL.** Xipher itself rejects this; links carry public keys only (`?xk=`).
 - **Do not pass secrets as CLI arguments** when avoidable — arguments land in shell history and process listings. Prefer `XIPHER_SECRET` or an interactive prompt.
 - **Confirm before decrypting with a key the user did not supply in this conversation.** Decryption is safe, but exfiltration of plaintext is not.
-- **`--web-auth` requires a browser** and a loopback callback; it will not work in a headless CI job.
+- **`--web-auth` requires a browser** and a loopback callback; it will not work in a headless CI job. It cannot be combined with `-k`.
 - **Do not use `--ecc`.** Such a public key is short, but relies on X25519 alone. If somebody has an old public key like that (fewer than 100 characters), suggest a new one from the same password or secret key: `xipher keygen`. See `https://xipher.org/docs.md#old-keys`.
 - **Do not invent flags.** Run `xipher <command> --help` and use what it prints.
 

@@ -2,6 +2,8 @@
 //! somebody encrypts with it can also be decrypted with it.
 
 mod common;
+#[cfg(unix)]
+mod terminal;
 
 use common::error_of;
 use serde_json::Value;
@@ -150,6 +152,69 @@ fn a_bad_secret_is_refused() {
     }
 }
 
+/// Somebody who pastes only a part of a key must not get a password that others can guess.
+#[test]
+fn a_part_of_a_key_is_never_a_password() {
+    let folder = new_folder("part");
+    let file = folder.join("report.txt");
+    std::fs::write(&file, MESSAGE).unwrap();
+    let key = new_secret_key();
+    let public_key = ask(&["keygen", "--json"], &key, "publicKey");
+    let parts = [
+        &key[..60],
+        &key.to_lowercase(),
+        &format!("{key}A"),
+        &public_key[..1000],
+        "XPK_",
+        "xct_AAAA",
+    ];
+    for part in parts {
+        for command in [
+            &["keygen"][..],
+            &["encrypt", "text", "-t", MESSAGE],
+            &["encrypt", "file", "-f", file.to_str().unwrap()],
+            &["encrypt", "stream"],
+        ] {
+            let args = [command, &["--ignore-password-policy"]].concat();
+            let output = common::xipher(&args, MESSAGE.as_bytes(), Some(part));
+            let error = error_of(&output);
+            assert!(error.starts_with("XIPHER_SECRET: "), "{args:?}: {error}");
+            assert!(!error.contains(part), "nobody may see it: {error}");
+            assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
+        }
+    }
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+    std::fs::remove_dir_all(&folder).unwrap();
+
+    // Up to version 2.2.0, some commands accepted it. What they have encrypted can still be read.
+    let part = &key[..60];
+    let password = SecretKey::new_for_password(part.as_bytes()).unwrap();
+    let old = password.encrypt(MESSAGE.as_bytes(), true, true).unwrap();
+    let opened = run(&["decrypt", "stream"], &old, part);
+    assert_eq!(opened, MESSAGE.as_bytes());
+}
+
+#[cfg(unix)]
+#[test]
+fn an_answer_is_as_good_as_the_variable() {
+    let key = new_secret_key();
+    let public_key = ask(&["keygen", "--json", "--ecc"], &key, "publicKey");
+    let keygen = &["keygen", "--ignore-password-policy"][..];
+    let encrypt = &["encrypt", "text", "--ignore-password-policy", "-t", "text"][..];
+    for (args, answer, result) in [
+        (keygen, &key[..60], "not complete"),
+        (encrypt, &key[..60], "not complete"),
+        (keygen, &public_key, "contains a public key"),
+        (keygen, &key, "Public Key: XPK_"),
+        (encrypt, &key, "Encrypted text: XCT_"),
+        (encrypt, &public_key, "Encrypted text: XCT_"),
+    ] {
+        let session = terminal::xipher(args, &[("password", answer)]);
+        assert!(session.screen.contains(result), "{}", session.screen);
+        assert_eq!(session.status.success(), result.contains(": "));
+    }
+}
+
 #[test]
 fn an_error_says_what_to_do_about_the_output_file() {
     let folder = new_folder("output");
@@ -205,7 +270,10 @@ fn if_there_is_nobody_to_ask_an_error_says_what_to_do() {
     for (args, advice) in [
         (&["keygen"][..], "--auto"),
         (&["encrypt", "text", "-t", MESSAGE], "--key"),
-        (&["encrypt", "text", "-k", PASSWORD], "--text"),
+        (
+            &["encrypt", "text", "--fetch=false", "-k", PASSWORD],
+            "--text",
+        ),
         (&["decrypt", "text", "-c", "XCT_AAAA"], "--web-auth"),
     ] {
         // Pipelines set a variable to nothing if they don't know the secret.
