@@ -119,7 +119,7 @@ The first time, the app asks which key you want to use. See [keys and passwords]
 
 ### Send a secret
 
-When you open the link of somebody else, the app shows who you are writing to. You don't need a key of your own.
+When you open the link of somebody else, the app shows who you are writing to. You don't need a key of your own. Instead of opening the link, you can also paste it below **Encrypt or decrypt** and press **Write to …**. That works with a public key (`XPK_…`), too.
 
 1. Write your message, or pick a file.
 2. Press **Encrypt**.

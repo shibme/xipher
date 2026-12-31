@@ -104,6 +104,53 @@ test('a secret gets from one person to another, and the app also works without a
   }),
 );
 
+test('whoever pastes a link can write to its owner', options, () =>
+  visit(async (browser, start) => {
+    const [alice, bob] = [await browser.stranger(), await browser.stranger()];
+    await alice.open(start);
+    const own = await setPassword(alice);
+    const link = own.replace('#', '?xn=Alice#');
+    const label = `document.querySelector('[data-action] span').textContent`;
+    const paste = async (text: string): Promise<void> => {
+      await bob.click('#tab-work');
+      await bob.click('#text');
+      await bob.type(text);
+    };
+
+    await bob.open(start);
+    await paste('Hello');
+    assert.equal(await bob.read(label), 'Encrypt');
+    assert.match(await bob.read(`document.querySelector('[data-note]').textContent`), /open their link or paste it here\.$/);
+    await bob.open(`${start}docs/`);
+    await bob.open(start);
+    await paste(`${link.slice(0, 80)}\n${link.slice(80)}\n`);
+    assert.equal(await bob.read(label), 'Write to Alice');
+    await bob.until(`document.querySelector('[data-note]').textContent.startsWith('This is the link of Alice.')`);
+    assert.equal(await bob.read('location.href'), start, 'nothing happens on its own');
+
+    await bob.click('[data-action]');
+    await bob.until(`location.href === ${JSON.stringify(link)} && document.title === 'Write to Alice · Xipher'`);
+    assert.equal(await bob.until(`document.readyState === 'complete' && document.querySelector('[data-receiver]').textContent`), 'Alice');
+    assert.equal(await bob.read(`document.querySelector('#text').value`), '');
+
+    // From here on, a link is a message like every other.
+    await bob.click('#text');
+    await bob.type(link);
+    assert.equal(await bob.read(label), 'Encrypt');
+    await bob.click('[data-action]');
+    await alice.open(await bob.until<string>(DONE));
+    assert.equal(await alice.until(DONE), link);
+
+    // Without a name, only the part after the # changes.
+    await bob.open(start);
+    await paste(own);
+    assert.equal(await bob.read(label), 'Write to them');
+    await bob.click('[data-action]');
+    await bob.until(`location.href === ${JSON.stringify(own)} && document.title === 'Write a secret · Xipher'`);
+    assert.deepEqual([...alice.problems, ...bob.problems], []);
+  }),
+);
+
 /**
  * Takes the place of the passkeys of the browser, because nobody can touch a sensor here. `asked` lists the passkeys that
  * the page has asked for each time. If it leaves the choice to the browser, somebody closes the prompt.

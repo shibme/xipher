@@ -70,5 +70,35 @@ export function isCiphertext(text: string): boolean {
   return Boolean(url) && (url!.searchParams.get('xt') || url!.hash.slice(1)).startsWith('XCT_');
 }
 
+export interface Recipient {
+  /** Opens this app to write to them. */
+  link: string;
+  name: string;
+  /** What somebody has pasted. */
+  what: string;
+}
+
+/**
+ * Finds the person behind a text that is nothing but a public key, a link with one, or a link that says where one is.
+ * `app` is the address of this app.
+ */
+export function readRecipient(text: string, app: string): Recipient | undefined {
+  // With a space, it is a message. Line breaks can come from a mail program.
+  if (/\S[^\S\r\n]+\S/.test(text)) return undefined;
+  const line = joinLines(text);
+  const url = parseUrl(line.startsWith('XPK_') ? `${app}#${line}` : DOMAIN.test(line) ? `https://${line}` : line);
+  if (!url || !/^https?:$/.test(url.protocol)) return undefined;
+  const target = readAddress(url);
+  if (target.view === 'send' && /^XPK_[A-Z2-7]+$/.test(target.key)) {
+    const { key, name } = target;
+    const what = line === key ? 'This is somebody’s public key.' : name ? `This is the link of ${name}.` : 'This is somebody’s link.';
+    return { link: `${app}${name && `?xn=${encodeURIComponent(name)}`}#${key}`, name, what };
+  }
+  if (target.view === 'resolve' && [app, 'https://xipher.org/'].includes(url.origin + url.pathname)) {
+    return { link: `${app}?xk=${encodeURIComponent(target.address)}`, name: '', what: `This is somebody’s link. Their public key is at ${new URL(target.address).host}.` };
+  }
+  return undefined;
+}
+
 /** Mail programs break long lines. Nothing of that belongs to the ciphertext. */
 export const joinLines = (ciphertext: string): string => ciphertext.replace(/\s+/g, '');

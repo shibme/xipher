@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isCiphertext, joinLines, readAddress } from '../app/address.ts';
+import { isCiphertext, joinLines, readAddress, readRecipient } from '../app/address.ts';
 import { places, readPublished } from '../app/lookup.ts';
 
 const open = (address: string): unknown => readAddress(new URL(address, 'https://xipher.org/'));
@@ -41,6 +41,31 @@ test('ciphertext is recognized, with or without a link around it', () => {
   for (const text of ['XCT_ABC', '\n  XCT_ABC', 'https://xipher.org/#XCT_ABC', 'https://xipher.example.com/app/?xt=XCT_ABC', 'http://localhost:4382/#XCT_ABC\n']) assert.ok(isCiphertext(text), text);
   for (const text of ['', 'XCT', 'This is XCT_ABC', 'https://xipher.org/', 'https://xipher.org/#XPK_ABC', 'https://']) assert.ok(!isCiphertext(text), text);
   assert.equal(joinLines('XCT_AB\r\n CD\n'), 'XCT_ABCD');
+});
+
+test('whoever pastes a link can write to its owner', () => {
+  const app = 'https://xipher.example.com/app/';
+  const find = (text: string): unknown[] | undefined => {
+    const found = readRecipient(text, app);
+    if (!found) return undefined;
+    assert.ok(found.link.startsWith(app), found.link);
+    // It has to do the same as a click on the link.
+    return [readAddress(new URL(found.link)), found.name, found.what];
+  };
+  const alice = { view: 'send', key: 'XPK_ABCD', name: 'Alice & Bob' };
+  const somebody = { ...alice, name: '' };
+  for (const text of ['XPK_ABCD', ' XPK_ABCD\n', 'XPK_AB\r\nCD', 'XPK_AB\n  CD']) assert.deepEqual(find(text), [somebody, '', 'This is somebody’s public key.'], text);
+  for (const site of ['https://xipher.org/', app, 'http://localhost:4382/', 'xipher.org/']) {
+    assert.deepEqual(find(`${site}#XPK_ABCD`), [somebody, '', 'This is somebody’s link.'], site);
+    for (const link of ['?xn=Alice%20%26%20Bob#XPK_AB\nCD', '?xk=XPK_ABCD&xn=Alice+%26+Bob\n']) assert.deepEqual(find(site + link), [alice, 'Alice & Bob', 'This is the link of Alice & Bob.'], site + link);
+  }
+  const website = { view: 'resolve', address: 'https://alice.com/work' };
+  for (const site of ['https://xipher.org/', app]) assert.deepEqual(find(`${site}?xk=alice.com/work`), [website, '', 'This is somebody’s link. Their public key is at alice.com.'], site);
+
+  // Everything else is a message.
+  const messages = ['', 'XPK_', 'XPK_ABCD is my key', 'My key: XPK_ABCD', 'XPK_abcd', 'https://xipher.org/#XPK_ABCD Hello', 'https://xipher.org/#XPK_ABCD\nHello'];
+  const others = ['https://xipher.org/', 'alice.com', 'https://alice.com', 'https://alice.com/?xk=bob.com', 'https://xipher.org/docs/?xk=alice.com', 'https://xipher.org/?xk=XSK_ABCD', 'https://xipher.org/?xk=http://alice.com', 'https://xipher.org/#XCT_ABCD', 'ftp://alice.com/#XPK_ABCD', 'javascript:alert(1)#XPK_ABCD'];
+  for (const text of [...messages, ...others]) assert.equal(find(text), undefined, text);
 });
 
 test('public keys of websites are looked for where the command line does it', () => {

@@ -1,6 +1,6 @@
 import { confirmOn } from '../src/client/copy.ts';
 import { calm, glide, one, replay, wave } from '../src/client/dom.ts';
-import { isCiphertext, joinLines, PENDING } from './address.ts';
+import { isCiphertext, joinLines, PENDING, readRecipient, type Recipient } from './address.ts';
 import { chooseTarget, prepareDownload, sizeInWords, type Target } from './files.ts';
 import { chooseKey, ensureKey } from './keys.ts';
 import { here } from './place.ts';
@@ -29,6 +29,8 @@ const [pick, reset, share, otherKey] = [button('pick'), button('reset'), button(
 
 /** Whose key encrypts, if somebody has opened the link of another person. */
 let receiver: { key: string; name: string } | undefined;
+/** Somebody has pasted the link of another person. */
+let recipient: Recipient | undefined;
 let stage: Stage = 'input';
 let mode: Mode = 'encrypt';
 let file: File | undefined;
@@ -72,7 +74,7 @@ function paint(): void {
   action.disabled = stage === 'busy' || (stage === 'input' && !file && !text.value.trim());
   action.hidden = stage === 'done' && !result;
   const label = stage === 'done' && mode === 'encrypt' && !result.startsWith('http') ? 'Copy' : LABELS[stage][mode];
-  one('span', action).textContent = label;
+  one('span', action).textContent = recipient ? `Write to ${recipient.name || 'them'}` : label;
   action.classList.toggle('green', mode === 'decrypt');
   action.classList.toggle('busy', stage === 'busy');
   pick.hidden = stage !== 'input' || Boolean(file) || document.documentElement.dataset.view === 'open';
@@ -85,13 +87,16 @@ function paint(): void {
 /** What somebody sees before anything happens. */
 function hint(): void {
   if (stage !== 'input') return;
-  if (mode === 'decrypt') say(receiver ? 'This is encrypted already. Your own key opens it, if it was meant for you.' : 'This is encrypted. If it was meant for you, your key opens it.');
-  else say(receiver ? '' : 'Only your own key can read it afterwards. To write to somebody else, open their link.');
+  if (recipient) say(`${recipient.what} You can use it to write to them.`);
+  else if (mode === 'decrypt') say(receiver ? 'This is encrypted already. Your own key opens it, if it was meant for you.' : 'This is encrypted. If it was meant for you, your key opens it.');
+  else say(receiver ? '' : 'Only your own key can read it afterwards. To write to somebody else, open their link or paste it here.');
 }
 
 function look(): void {
   isLocked = false;
   mode = file ? (file.name.endsWith('.xipher') ? 'decrypt' : 'encrypt') : isCiphertext(text.value) ? 'decrypt' : 'encrypt';
+  // Whoever is already writing to somebody can also send them a link.
+  recipient = file || receiver ? undefined : readRecipient(text.value, here());
   paint();
   hint();
 }
@@ -267,6 +272,13 @@ async function runFile(key: string, input: File, target: Target): Promise<void> 
 export async function run(isQuiet = false): Promise<void> {
   const input = file;
   if (isChoosing || stage !== 'input' || (!input && !text.value.trim())) return;
+  if (recipient) {
+    const { link } = recipient;
+    // Some browsers bring the text back after a reload, and then it would be the message.
+    text.value = '';
+    location.assign(link);
+    return;
+  }
   isChoosing = true;
   try {
     const key = await findKey(isQuiet);

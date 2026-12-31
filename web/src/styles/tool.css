@@ -569,6 +569,11 @@
   margin-left: auto;
   scroll-margin: calc(var(--top) + 24px) 0 24px;
 }
+/* It can contain the name of somebody. */
+.work [data-action] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .work .panel-actions > .button:not([data-action]) {
   min-height: 50px;
 }
