@@ -77,7 +77,10 @@ pub struct EncryptArgs {
 #[derive(Subcommand, Debug)]
 pub enum EncryptCmd {
     /// Encrypt a text string
-    #[command(aliases = ["txt", "t", "string", "str", "s"])]
+    #[command(
+        aliases = ["txt", "t", "string", "str", "s"],
+        after_help = "In a pipe or a file, the output is nothing but the ciphertext. Notes and questions go to stderr."
+    )]
     Text(EncryptTextArgs),
     /// Encrypt a file
     #[command(alias = "f")]
@@ -163,7 +166,7 @@ pub enum DecryptCmd {
 
 #[derive(Parser, Debug)]
 pub struct DecryptTextArgs {
-    /// Ciphertext to decrypt, or a link that contains it
+    /// Ciphertext to decrypt, or a link that contains it (use '-' to read from stdin)
     #[arg(long = "ciphertext", short = 'c')]
     pub ciphertext: String,
     /// Get your own key from the browser

@@ -1,9 +1,10 @@
-use std::io::{self, Read, Write};
+//! Questions, and what somebody answers. They never go to the standard output, because that is only for results.
+
+use std::io::{self, Read};
 
 pub(crate) fn get_visible_input(prompt: &str) -> Result<String, String> {
     if !prompt.is_empty() {
-        print!("{prompt}");
-        let _ = io::stdout().flush();
+        eprint!("{prompt}");
     }
     let mut input = String::new();
     let n = io::stdin()
@@ -16,8 +17,7 @@ pub(crate) fn get_visible_input(prompt: &str) -> Result<String, String> {
 }
 
 pub(crate) fn confirm_input(prompt: &str) -> bool {
-    print!("{prompt} [y/N]: ");
-    let _ = io::stdout().flush();
+    eprint!("{prompt} [y/N]: ");
     let mut response = String::new();
     if io::stdin().read_line(&mut response).is_err() {
         return false;
@@ -33,10 +33,9 @@ pub(crate) fn get_hidden_input(prompt: &str, otherwise: &str) -> Result<Vec<u8>,
     if std::fs::File::open("/dev/tty").is_err() {
         return Err(format!("there is no terminal to ask for it. {otherwise}"));
     }
-    print!("[Hidden] {prompt}");
-    let _ = io::stdout().flush();
+    eprint!("[Hidden] {prompt}");
     let input = rpassword::read_password().map_err(|e| format!("{e}. {otherwise}"))?;
-    println!();
+    eprintln!();
     Ok(input.into_bytes())
 }
 

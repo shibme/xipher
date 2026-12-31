@@ -44,6 +44,8 @@ xipher keygen --auto
 # Encrypt / decrypt text
 xipher encrypt text -k "XPK_..." -t "message"
 xipher decrypt text -c "XCT_..."
+cat message.txt | xipher encrypt text -k "XPK_..." -t - > sealed.txt
+cat sealed.txt | xipher decrypt text -c -
 
 # Files and streams
 xipher encrypt file -k "XPK_..." -f report.pdf -o report.pdf.xipher
@@ -65,6 +67,8 @@ cat data.bin | xipher encrypt stream > data.bin.xipher
 ```
 
 Every command uses `XIPHER_SECRET` instead of asking: `keygen` derives the public key from it, `decrypt` decrypts with it, and `encrypt` encrypts with it if there is no `-k`. Explicit options win: `-k`, `--fetch`, `--web-auth`, and `--auto` for `keygen`. Without the variable and without a terminal, a command that would have to ask fails. Up to version 2.0.0, `keygen`, `encrypt text` and `encrypt file` ignored the variable.
+
+Results go to stdout; questions, notes and warnings go to stderr. If stdout is not a terminal, `encrypt text` writes nothing but the `XCT_…` text. `keygen` keeps labels such as `Public Key: ` — parse `--json` instead. Up to version 2.2.0, all of it went to stdout, and `-c -` did not exist.
 
 Symmetry: `-k` accepts a public key or a link with one (asymmetric), a file that contains a public key, a URL/domain, or a secret key (symmetric). Only a public key can be shared with a sender. Always add `--fetch` for a domain: without it, Xipher asks whether it is an address, and fails if nobody can answer. Anything else fails, too: a password belongs in `XIPHER_SECRET`, or needs `--fetch=false`. Up to version 2.2.0, `-k` took a file name or a typo for a password without saying so; never use `-k <file>` there. See `https://xipher.org/docs.md#cli-key`.
 

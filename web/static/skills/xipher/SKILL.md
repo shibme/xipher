@@ -43,6 +43,10 @@ cat data.bin.xipher | xipher decrypt stream > data.bin
 # Published key (a domain or URL, with the conventional /.well-known/xipher path)
 xipher encrypt text --fetch -k "alice.example.com" -t "message"
 
+# In a pipe, the output is nothing but the ciphertext
+cat message.txt | xipher encrypt text -k "XPK_..." -t - > sealed.txt
+cat sealed.txt | xipher decrypt text -c -
+
 # Machine-readable output
 xipher keygen --auto --json
 ```
@@ -51,6 +55,9 @@ xipher keygen --auto --json
 domain: without it, Xipher asks whether it is an address, and fails if nobody can answer. Anything else fails,
 too: a password belongs in `XIPHER_SECRET`, or needs `--fetch=false`. Up to version 2.2.0, `-k` took a file name
 or a typo for a password without saying so, so never use `-k <file>` there.
+
+Questions, notes and warnings go to stderr. `keygen` keeps its labels in a pipe, so use `--json` there. Up to
+version 2.2.0, everything went to stdout, and `-c -` did not exist.
 
 Without a person, set `XIPHER_SECRET` to the secret key or the password. Every command uses it instead of
 asking: `keygen` for the public key, `decrypt`, and `encrypt` if there is no `-k`. Up to version 2.0.0,

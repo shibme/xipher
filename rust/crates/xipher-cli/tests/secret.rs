@@ -86,7 +86,10 @@ fn every_command_means_the_same_secret() {
 #[test]
 fn it_says_where_the_key_comes_from() {
     let key = new_secret_key();
-    let said = |args: &[&str]| String::from_utf8(run(args, b"", &key)).unwrap();
+    let said = |args: &[&str]| {
+        let output = common::xipher(args, b"", Some(&key));
+        String::from_utf8(output.stderr).unwrap()
+    };
     assert!(said(&["keygen"]).starts_with("Derived from the secret in XIPHER_SECRET.\n"));
     assert_eq!(
         ask(&["keygen", "--json"], &key, "derivedFrom"),
@@ -101,11 +104,10 @@ fn whatever_somebody_chooses_counts_more() {
     let (own, alice) = (new_secret_key(), SecretKey::new().unwrap());
     let public_key = alice.public_key(false).unwrap().try_to_string().unwrap();
     let args = ["encrypt", "text", "-t", MESSAGE, "-k", &public_key];
-    let said = String::from_utf8(run(&args, b"", &own)).unwrap();
-    assert!(!said.contains("XIPHER_SECRET"), "{said}");
-    let (_, text) = said.split_once("Encrypted text: ").unwrap();
-    let text = text.lines().next().unwrap();
-    assert_eq!(alice.decrypt(text.as_bytes()).unwrap(), MESSAGE.as_bytes());
+    let output = common::xipher(&args, b"", Some(&own));
+    assert!(output.stderr.is_empty(), "{output:?}");
+    let text = output.stdout.trim_ascii_end();
+    assert_eq!(alice.decrypt(text).unwrap(), MESSAGE.as_bytes());
 
     let answer: Value =
         serde_json::from_slice(&run(&["keygen", "--auto", "--json"], b"", &own)).unwrap();
@@ -257,18 +259,18 @@ fn an_answer_is_as_good_as_the_variable() {
         (encrypt, &key, "Encrypted text: XCT_"),
         (encrypt, &public_key, "Encrypted text: XCT_"),
     ] {
-        let session = terminal::xipher(args, &[("password", answer)]);
+        let session = terminal::xipher(args, &[("password", answer)], false);
         assert!(session.screen.contains(result), "{}", session.screen);
         assert_eq!(session.status.success(), result.contains(": "));
     }
 
     let encrypt = ["encrypt", "text", "-t", "text"];
     for args in [&["keygen"][..], &encrypt] {
-        let screen = terminal::xipher(args, &[("password", "Password1!")]).screen;
+        let screen = terminal::xipher(args, &[("password", "Password1!")], false).screen;
         assert!(screen.contains("easy to guess"), "{screen}");
         let words = "correct horse battery staple";
         let answers = [("password", words), ("Confirm password", words)];
-        let session = terminal::xipher(args, &answers);
+        let session = terminal::xipher(args, &answers, false);
         assert!(session.status.success(), "{}", session.screen);
     }
 }

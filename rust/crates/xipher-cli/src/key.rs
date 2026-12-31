@@ -177,7 +177,7 @@ fn key_from_variable(secret: &str, options: &KeyOptions) -> Result<String, Strin
         }
     };
     if !options.json_format && !options.is_stream {
-        println!("Using {ENVAR_XIPHER_SECRET}, because there is no --key.");
+        eprintln!("Using {ENVAR_XIPHER_SECRET}, because there is no --key.");
     }
     Ok(key)
 }
@@ -222,7 +222,7 @@ fn is_address(domain: &str, options: &KeyOptions) -> Result<bool, String> {
 fn load_key(address: &str, options: &KeyOptions) -> Result<String, String> {
     let (key, name) = rt::fetch_public_key_from_url(address).map_err(|e| e.to_string())?;
     if !name.is_empty() && !options.json_format && !options.is_stream {
-        println!("Resolved recipient: {name}");
+        eprintln!("Resolved recipient: {name}");
     }
     Ok(key)
 }

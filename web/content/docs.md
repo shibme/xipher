@@ -366,6 +366,9 @@ xipher encrypt text -k alice.xpk -t "Secret message"
 # Text from another program
 echo "piped secret" | xipher encrypt text -t -
 
+# Straight to the clipboard, here on a Mac
+xipher encrypt text -k "XPK_..." -t "Secret message" | pbcopy
+
 # A file. Without -o, the name gets .xipher at its end.
 xipher encrypt file -k "XPK_..." -f report.pdf -o report.pdf.xipher
 
@@ -411,6 +414,9 @@ Xipher asks for the secret key or the password, unless the variable [`XIPHER_SEC
 # Text
 xipher decrypt text -c "XCT_..."
 
+# Text from the clipboard, here on a Mac
+pbpaste | xipher decrypt text -c -
+
 # A file. The result loses the .xipher at its end.
 xipher decrypt file -f report.pdf.xipher
 
@@ -423,7 +429,7 @@ cat backup.tar.xipher | xipher decrypt stream > backup.tar
 
 | Option | Short | What it does |
 | --- | --- | --- |
-| `--ciphertext` | `-c` | The ciphertext, or a link that contains it (`text` only) |
+| `--ciphertext` | `-c` | The ciphertext, a link that contains it, or `-` for the standard input. Line breaks in it don't matter. (`text` only) |
 | `--file` | `-f` | The file to decrypt (`file` only) |
 | `--out` | `-o` | The file to write. You need it if the input doesn't end with `.xipher`. (`file` only) |
 | `--overwrite` | | Replaces the output file if there is one (`file` only) |
@@ -502,6 +508,7 @@ xipher version
 - **What you say in the command counts more** than the variable: `--key`, `--fetch`, `--web-auth`, and `--auto` for `keygen`.
 - **You can see where a key came from.** If they use the variable, `keygen`, `encrypt text` and `encrypt file` say so. With `--json`, `keygen` answers with `"derivedFrom": "XIPHER_SECRET"`.
 - **[Weak passwords](#web-passwords)** are refused by these three, the same as if you type one. `--ignore-password-policy` accepts them. `encrypt stream` always does, so that no backup stops because of it.
+- **Only results go to the standard output.** Questions, notes and warnings go to the standard error, so they never end up in a pipe or a file. There, `encrypt text` writes nothing but the `XCT_…` text. `keygen` keeps its labels, because it can have more than one result.
 - `--json`, or `-j`, works with every command. If something goes wrong, the exit code is `1`.
 
 > [!WARNING]

@@ -195,7 +195,7 @@ fn somebody_who_does_not_want_the_key_of_a_domain_gets_nothing() {
     let question = "looks like a domain. Fetch the public key from it? [y/N]: ";
     let args = ["encrypt", "text", "-k", DOMAIN, "-t", "secret"];
     for (answer, reason) in [("n", "--fetch=false"), ("y", "failed to fetch")] {
-        let session = terminal::xipher(&args, &[(question, answer)]);
+        let session = terminal::xipher(&args, &[(question, answer)], false);
         assert_eq!(session.status.code(), Some(1), "{}", session.screen);
         assert!(session.screen.contains(reason), "{}", session.screen);
         assert!(!session.screen.contains("XCT_"), "{}", session.screen);

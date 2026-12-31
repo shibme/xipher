@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
-use std::process::{Command, ExitStatus};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -12,10 +12,13 @@ pub struct Session {
     pub status: ExitStatus,
     /// What somebody sees.
     pub screen: String,
+    /// What a pipe or a file gets, if the output doesn't go to the terminal.
+    #[allow(dead_code)] // Not all of the tests need it.
+    pub piped: String,
 }
 
 /// Waits for each of the questions, and answers it.
-pub fn xipher(args: &[&str], answers: &[(&str, &str)]) -> Session {
+pub fn xipher(args: &[&str], answers: &[(&str, &str)], is_piped: bool) -> Session {
     let (mut own, mut other) = (0, 0);
     // SAFETY: both descriptors are new, and each of them gets exactly one owner.
     let (mut own, other) = unsafe {
@@ -31,7 +34,13 @@ pub fn xipher(args: &[&str], answers: &[(&str, &str)]) -> Session {
         .env("PATH", "")
         .stdin(other.try_clone().unwrap())
         .stderr(other.try_clone().unwrap())
-        .stdout(other);
+        .stdout(if is_piped {
+            // Nobody but the command may hold this end, or the session never ends.
+            drop(other);
+            Stdio::piped()
+        } else {
+            other.into()
+        });
     // SAFETY: after a fork, both calls are allowed, and nothing else happens here.
     unsafe {
         command.pre_exec(|| {
@@ -73,8 +82,10 @@ pub fn xipher(args: &[&str], answers: &[(&str, &str)]) -> Session {
         }
     }
     assert!(answers.next().is_none(), "{args:?}: {screen}");
+    let ended = child.wait_with_output().unwrap();
     Session {
-        status: child.wait().unwrap(),
+        status: ended.status,
         screen: screen.replace("\r\n", "\n"),
+        piped: String::from_utf8(ended.stdout).unwrap(),
     }
 }

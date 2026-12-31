@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 use std::fs::File;
-use std::io;
+use std::io::{self, IsTerminal};
 use std::path::Path;
 use xipher::SecretKey;
 use xipher_runtime as rt;
@@ -36,7 +36,7 @@ pub(crate) fn keygen_inner(args: KeygenArgs, json_format: bool) -> Result<(), St
             result_map.insert("secretKey".into(), Value::String(secret.clone()));
         } else {
             println!("Secret Key: {secret}");
-            println!("Keep this secret key private. Anyone with it can decrypt your data.");
+            eprintln!("Keep this secret key private. Anyone with it can decrypt your data.");
         }
         secret
     } else if let Some(secret) = secret_in_variable() {
@@ -47,7 +47,7 @@ pub(crate) fn keygen_inner(args: KeygenArgs, json_format: bool) -> Result<(), St
         if json_format {
             result_map.insert("derivedFrom".into(), ENVAR_XIPHER_SECRET.into());
         } else {
-            println!("Derived from the secret in {ENVAR_XIPHER_SECRET}.");
+            eprintln!("Derived from the secret in {ENVAR_XIPHER_SECRET}.");
         }
         secret
     } else {
@@ -87,7 +87,7 @@ pub(crate) fn keygen_inner(args: KeygenArgs, json_format: bool) -> Result<(), St
         } else {
             println!("Post-quantum: off (ECC)");
         }
-        println!("This public key is safe to share with anyone.");
+        eprintln!("This public key is safe to share with anyone.");
     }
     Ok(())
 }
@@ -156,12 +156,15 @@ fn encrypt_text(options: &KeyOptions, args: EncryptTextArgs) -> Result<(), Strin
             m.insert("encryptedTextUrl".into(), Value::String(ct_url));
         }
         println!("{}", to_json_string(&Value::Object(m)));
-    } else {
+    } else if io::stdout().is_terminal() {
         println!("Encrypted text: {ct_str}");
         if !ct_url.is_empty() {
             println!("Encrypted text URL: {ct_url}");
         }
-        println!("This encrypted text is safe to share over any medium.");
+        eprintln!("This encrypted text is safe to share over any medium.");
+    } else {
+        // Another program gets it, or a file.
+        println!("{ct_str}");
     }
     Ok(())
 }
@@ -180,14 +183,14 @@ fn choose_destination(
         }
         if overwrite {
             if !json_format {
-                println!("Overwriting file: {dst_path}");
+                eprintln!("Overwriting file: {dst_path}");
             }
             return Ok(dst_path);
         }
         if json_format {
             return Err(format!("file already exists: {dst_path}"));
         }
-        println!("File already exists: {dst_path}");
+        eprintln!("File already exists: {dst_path}");
         dst_path = get_visible_input("Enter a new output file path: ").map_err(|e| {
             format!("{e}. Replace the file with --overwrite, or choose another one with --out")
         })?;
@@ -230,7 +233,7 @@ fn encrypt_file(options: &KeyOptions, args: EncryptFileArgs) -> Result<(), Strin
         println!("{}", to_json_string(&Value::Object(m)));
     } else {
         println!("Encrypted file: {dst_path}");
-        println!("This encrypted file is safe to share over any medium.");
+        eprintln!("This encrypted file is safe to share over any medium.");
     }
     Ok(())
 }
@@ -290,8 +293,15 @@ pub(crate) fn decrypt(args: DecryptArgs, json_format: bool) {
 }
 
 fn decrypt_text(args: DecryptTextArgs, json_format: bool) -> Result<(), String> {
+    let ciphertext = if args.ciphertext == "-" {
+        String::from_utf8_lossy(&read_stdin_to_end()?).to_string()
+    } else {
+        args.ciphertext
+    };
+    // Mail programs break long lines. Nothing of that belongs to the ciphertext.
+    let ciphertext: String = ciphertext.split_whitespace().collect();
     let sk = resolve_secret_key(args.web_auth, args.xipher_url, true)?;
-    let data = rt::decrypt_data(&sk, &args.ciphertext).map_err(|e| e.to_string())?;
+    let data = rt::decrypt_data(&sk, &ciphertext).map_err(|e| e.to_string())?;
     if json_format {
         let mut m = Map::new();
         m.insert(
