@@ -25,7 +25,10 @@ pub struct Identity {
 struct Discovery {
     #[serde(default)]
     issuer: String,
+    /// GitHub Actions only makes tokens for services. Nobody can sign in there, so it has neither of these two.
+    #[serde(default)]
     authorization_endpoint: String,
+    #[serde(default)]
     token_endpoint: String,
     jwks_uri: String,
     #[serde(default)]
@@ -69,10 +72,6 @@ async fn refusal(response: reqwest::Response) -> String {
 
 impl Authenticator {
     pub async fn new(cfg: OIDCProviderConfig) -> Result<Self, String> {
-        let client_secret = cfg
-            .client_secret
-            .read()
-            .map_err(|e| format!("provider {:?}: resolving client secret: {e}", cfg.name))?;
         let http = reqwest::Client::builder()
             .timeout(PROVIDER_TIMEOUT)
             .build()
@@ -105,15 +104,31 @@ impl Authenticator {
                 cfg.name
             ));
         }
-        Ok(Self::from_discovery(cfg, disc, client_secret, http))
+        let mut auth = Self::from_discovery(cfg, disc, http);
+        let cfg = &auth.cfg;
+        if !auth.has_sign_in() {
+            eprintln!(
+                "Nobody can sign in with {:?}. XKMS only accepts its tokens.",
+                cfg.name
+            );
+            return Ok(auth);
+        }
+        if cfg.redirect_uri.is_empty() {
+            return Err(format!("provider {:?}: redirect_uri is required", cfg.id));
+        }
+        auth.client_secret = cfg
+            .client_secret
+            .read()
+            .map_err(|e| format!("provider {:?}: resolving client secret: {e}", cfg.name))?;
+        Ok(auth)
     }
 
-    fn from_discovery(
-        cfg: OIDCProviderConfig,
-        disc: Discovery,
-        client_secret: String,
-        http: reqwest::Client,
-    ) -> Self {
+    /// Whether people can sign in there. Otherwise, services still bring its tokens.
+    pub fn has_sign_in(&self) -> bool {
+        !self.authorization_endpoint.is_empty() && !self.token_endpoint.is_empty()
+    }
+
+    fn from_discovery(cfg: OIDCProviderConfig, disc: Discovery, http: reqwest::Client) -> Self {
         let mut scopes = cfg.scopes.clone();
         if scopes.is_empty() {
             scopes = vec!["openid".into(), "profile".into(), "email".into()];
@@ -149,7 +164,7 @@ impl Authenticator {
             issuers,
             algorithms,
             keys: ProviderKeys::new(disc.jwks_uri, http.clone()),
-            client_secret,
+            client_secret: String::new(),
             wants_secret_in_form: AtomicBool::new(false),
             scopes,
             http,
@@ -165,7 +180,7 @@ impl Authenticator {
             jwks_uri: "https://sso.example.com/jwks".into(),
             id_token_signing_alg_values_supported: Vec::new(),
         };
-        Self::from_discovery(cfg, disc, String::new(), reqwest::Client::new())
+        Self::from_discovery(cfg, disc, reqwest::Client::new())
     }
 
     pub fn auth_code_url(&self, state: &str, verifier: &str) -> String {

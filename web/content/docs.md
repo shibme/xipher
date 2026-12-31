@@ -797,7 +797,7 @@ seed_file: /run/xkms/seed
 # The identity providers. Give each one a name of letters, digits and hyphens.
 # It is part of the addresses below /xpk/{id}/… and of the calculation of keys,
 # so the same person gets another key from another provider. With only one
-# provider, nobody has to choose.
+# provider to sign in with, nobody has to choose.
 providers:
   corp-sso:
     name: "Corporate SSO"
@@ -822,17 +822,16 @@ providers:
       group: engineering-team
       service: payment-api
 
-  # More providers are optional, and each can allow other kinds.
+  # More providers are optional, and each can allow other kinds. This one is only
+  # for services (see "Keys for GitHub Actions" below).
   # github:
   #   name: "GitHub Actions"
   #   issuer_url: "https://token.actions.githubusercontent.com"
-  #   client_id: "xkms-gh"
-  #   client_secret:
-  #     env: XKMS_GITHUB_SECRET
-  #   redirect_uri: "https://xkms.example.com/callback"
-  #   scopes: [openid]
+  #   client_id: "xkms-gh"   # the audience that the workflow asks for
   #   claims:
-  #     service: sub   # only services, from the tokens of GitHub
+  #     service: sub
+  #   placeholders:
+  #     service: repo:ORG/REPO:ref:refs/heads/main
 
 # The header with the token, for services that call the API themselves.
 auth_header:
@@ -1017,6 +1016,23 @@ A token with ML-DSA is long, and many servers in front of XKMS only take 8 KB fo
 
 The identity provider can replace its keys at any time. XKMS asks for the new ones as soon as a token needs them, but at most every five seconds, so that a flood of forged tokens doesn't reach the provider. Once the provider has removed a key, XKMS accepts it for five more minutes at most.
 
+#### Keys for GitHub Actions
+
+<!-- also: workflow identity, sub, subject, workload -->
+
+Nobody can sign in with GitHub Actions, but every workflow can [ask GitHub for a token](https://docs.github.com/en/actions/reference/security/oidc) that says who it is. So this provider needs no `client_secret`, `redirect_uri` or `scopes`. XKMS notices that by itself, says so when it starts, and never offers it for a sign-in. The same goes for every other provider that only makes tokens.
+
+The claim `sub` is the name of the service. This is what it looks like for the branch `main`:
+
+| Repository | `sub` |
+| --- | --- |
+| Created after 15 July 2026 | `repo:ORG@ORG-ID/REPO@REPO-ID:ref:refs/heads/main` |
+| Older | `repo:ORG/REPO:ref:refs/heads/main` |
+
+A job with an environment has `environment:NAME` instead of `ref:…`, and one for a pull request has `pull_request`. Every `sub` has a key of its own. So a workflow gets another key if its `sub` changes, for example because somebody renames the repository.
+
+The homepage makes a link from it. If you write [the address](#xkms-pubkeys) yourself, every `/` in the `sub` has to be `%2F`.
+
 <a id="xkms-api-docs"></a>
 
 ### API documentation
@@ -1174,12 +1190,10 @@ config:
     #   name: "GitHub Actions"
     #   issuer_url: https://token.actions.githubusercontent.com
     #   client_id: xkms-gh
-    #   clientSecretRef:
-    #     name: xkms-github
-    #     key: client_secret
-    #   scopes: [openid]
     #   claims:
     #     service: sub
+    #   placeholders:
+    #     service: repo:ORG/REPO:ref:refs/heads/main
 
   xipher_urls:
     default: https://xipher.org

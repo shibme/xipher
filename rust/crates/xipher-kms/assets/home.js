@@ -44,6 +44,8 @@ async function linkFor() {
   say('XKMS doesn’t answer. Try it again in a moment.');
 }
 
+// Without a sign-in, XKMS only has keys for services, and those bring a token.
+for (const part of document.querySelectorAll('[data-sign-in]')) part.hidden = !XKMS.providerURL;
 one('[data-do=key]').onclick = () => wait(['Going to ', 'Xipher'], { go: () => location.assign(xipher({ provider: XKMS.providerURL })) });
 form.onsubmit = async (event) => {
   event.preventDefault();

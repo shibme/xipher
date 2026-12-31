@@ -74,6 +74,7 @@ pub struct OIDCProviderConfig {
     pub client_id: String,
     #[serde(default, deserialize_with = "or_default")]
     pub client_secret: SecretSource,
+    /// Only providers with a sign-in need it, and only their discovery says whether they have one.
     #[serde(default, deserialize_with = "or_default")]
     pub redirect_uri: String,
     #[serde(default, deserialize_with = "or_default")]
@@ -297,9 +298,6 @@ impl Config {
             }
             if p.client_id.is_empty() {
                 return Err(format!("provider {:?}: client_id is required", p.id));
-            }
-            if p.redirect_uri.is_empty() {
-                return Err(format!("provider {:?}: redirect_uri is required", p.id));
             }
             if p.claims.user.is_empty() && p.claims.group.is_empty() && p.claims.service.is_empty()
             {

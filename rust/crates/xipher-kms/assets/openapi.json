@@ -181,7 +181,7 @@
       "get": {
         "tags": ["browser-flow"],
         "summary": "Start the OIDC code flow (provider entry point)",
-        "description": "The Xipher app redirects here with `xpk`, `state`, and `xcb`. With one provider configured the browser goes straight to the IdP; with several, a selector page is served. A bare `/` request redirects here, preserving these parameters.",
+        "description": "The Xipher app redirects here with `xpk`, `state`, and `xcb`. With one provider to sign in with, the browser goes straight to the IdP; with several, a selector page is served. Providers without an authorization endpoint, such as GitHub Actions, only bring tokens and are not accepted here. A bare `/` request redirects here, preserving these parameters.",
         "operationId": "browserLogin",
         "security": [],
         "parameters": [
@@ -351,7 +351,7 @@
         "name": "provider",
         "in": "query",
         "required": false,
-        "description": "Provider display name, matching `providers.<id>.name` in the config. Used by the selector page; omitted when only one provider is configured.",
+        "description": "Provider display name, matching `providers.<id>.name` in the config. Used by the selector page; omitted when there is only one provider to sign in with.",
         "schema": { "type": "string", "examples": ["Corporate SSO"] }
       },
       "Cancel": {

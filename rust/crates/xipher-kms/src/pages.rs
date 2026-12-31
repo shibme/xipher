@@ -108,6 +108,11 @@ fn explain(reason: &str) -> (&'static str, &'static str, &'static str) {
             "Start in Xipher",
             "This is where Xipher gets the keys of people and services. Open the app or use the command line, and it leads you here when you need to sign in.",
         ),
+        "no provider with a sign-in" => (
+            "key",
+            "Nobody can sign in here",
+            "This XKMS only has keys for services, and they get them with a token instead of a browser.",
+        ),
         "invalid or expired state" => (
             "clock",
             "This sign-in is over",

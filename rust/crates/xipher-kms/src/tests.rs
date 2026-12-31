@@ -715,6 +715,19 @@ xipher_urls:
 }
 
 #[test]
+fn a_provider_for_services_needs_no_redirect_uri() {
+    let example = include_str!("../assets/xkms.example.yaml");
+    let path = std::env::temp_dir().join(format!("xkms-example-{}.yaml", std::process::id()));
+    std::fs::write(&path, example).unwrap();
+    let config = Config::load(path.to_str().unwrap()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let github = config.providers.iter().find(|p| p.id == "github").unwrap();
+    assert_eq!(github.redirect_uri, "");
+    assert_eq!(github.client_secret.read(), Ok(String::new()));
+    assert!(github.placeholders.service.starts_with("repo:"));
+}
+
+#[test]
 fn a_setting_without_a_value_counts_as_missing() {
     // The Helm chart leaves such lines behind.
     let yaml = r#"

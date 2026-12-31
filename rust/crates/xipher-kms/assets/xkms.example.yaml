@@ -23,7 +23,7 @@ pubkey_path: /xpk/
 # in /xpk/{id}/… paths and as part of HKDF key derivation). Each provider has
 # its own claim mapping - omit a claim field to disable that entity type for
 # that provider.
-# With a single provider the sign-in selector page is skipped entirely.
+# With a single provider to sign in with, the selector page is skipped entirely.
 providers:
   corp-sso:
     name: "Corporate SSO"
@@ -53,19 +53,18 @@ providers:
       group: engineering-team
       service: payment-api
 
+  # Nobody can sign in with GitHub Actions. It only makes tokens for services, so it
+  # needs no client_secret, redirect_uri or scopes.
   github:
     name: "GitHub Actions"
     issuer_url: "https://token.actions.githubusercontent.com"
-    client_id: "xkms-gh"
-    client_secret:
-      env: XKMS_GITHUB_SECRET
-    redirect_uri: "https://xkms.example.com/callback"
-    scopes:
-      - openid
+    client_id: "xkms-gh"   # the audience that the workflow asks for
     claims:
       service: sub   # only service identity from GitHub tokens
+    # Repositories created after 15 July 2026 also have numbers in it:
+    # repo:ORG@ORG-ID/REPO@REPO-ID:ref:refs/heads/main
     placeholders:
-      service: org/repo/.github/workflows/deploy.yml@refs/heads/main
+      service: repo:ORG/REPO:ref:refs/heads/main
 
 # Header carrying the OIDC JWT for direct API auth. Shared across all providers.
 auth_header:

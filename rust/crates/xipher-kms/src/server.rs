@@ -124,15 +124,18 @@ impl Server {
         self.auths.iter().find(|a| a.cfg.id == id)
     }
 
-    fn provider_index_by_name(&self, name: &str) -> Option<usize> {
-        self.auths.iter().position(|a| a.cfg.name == name)
+    /// The providers where people can sign in.
+    fn sign_in_providers(&self) -> impl Iterator<Item = (usize, &Authenticator)> {
+        let all = self.auths.iter().enumerate();
+        all.filter(|(_, auth)| auth.has_sign_in())
     }
 
-    fn xkms_provider_url(&self) -> Result<String, String> {
-        if self.auths.is_empty() {
-            return Err("no providers configured".into());
-        }
-        let mut u = url::Url::parse(&self.auths[0].cfg.redirect_uri)
+    /// Where people sign in, if they can.
+    fn xkms_provider_url(&self) -> Result<Option<String>, String> {
+        let Some((_, auth)) = self.sign_in_providers().next() else {
+            return Ok(None);
+        };
+        let mut u = url::Url::parse(&auth.cfg.redirect_uri)
             .map_err(|_| "invalid provider redirect_uri".to_string())?;
         if u.scheme().is_empty() || u.host_str().is_none() {
             return Err("invalid provider redirect_uri".into());
@@ -140,7 +143,7 @@ impl Server {
         u.set_path("/login");
         u.set_query(None);
         u.set_fragment(None);
-        Ok(u.to_string())
+        Ok(Some(u.to_string()))
     }
 
     fn extract_token(&self, headers: &HeaderMap) -> String {
@@ -398,7 +401,7 @@ struct HomeData {
     #[serde(rename = "defaultXipherURL")]
     default_xipher_url: String,
     #[serde(rename = "providerURL")]
-    provider_url: String,
+    provider_url: Option<String>,
     #[serde(rename = "pubKeyPath")]
     pub_key_path: String,
     providers: Vec<ProviderInfo>,
@@ -492,15 +495,17 @@ async fn handle_login(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) -> 
     if q.get("cancel").map(|v| !v.is_empty()).unwrap_or(false) {
         return decline(&xcb, &xst);
     }
-    let provider_idx = if !provider_name.is_empty() {
-        match s.provider_index_by_name(&provider_name) {
-            Some(i) => i,
-            None => return text_error(StatusCode::BAD_REQUEST, "unknown provider"),
+    let mut choices = s
+        .sign_in_providers()
+        .filter(|(_, auth)| provider_name.is_empty() || auth.cfg.name == provider_name)
+        .map(|(index, _)| index);
+    let provider_idx = match (choices.next(), choices.next()) {
+        (Some(only), None) => only,
+        (Some(_), Some(_)) => return handle_login_selector(&s, &xpk, &xst, &xcb),
+        (None, _) if provider_name.is_empty() => {
+            return text_error(StatusCode::BAD_REQUEST, "no provider with a sign-in");
         }
-    } else if s.auths.len() == 1 {
-        0
-    } else {
-        return handle_login_selector(s, &xpk, &xst, &xcb).await;
+        (None, _) => return text_error(StatusCode::BAD_REQUEST, "unknown provider"),
     };
     let started = random_token(32).and_then(|verifier| {
         let sign_in = SignIn {
@@ -518,7 +523,7 @@ async fn handle_login(State(s): State<Arc<Server>>, RawQuery(raw): RawQuery) -> 
     }
 }
 
-async fn handle_login_selector(s: Arc<Server>, xpk: &str, xst: &str, xcb: &str) -> Response {
+fn handle_login_selector(s: &Server, xpk: &str, xst: &str, xcb: &str) -> Response {
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
     struct LoginData<'a> {
@@ -532,7 +537,10 @@ async fn handle_login_selector(s: Arc<Server>, xpk: &str, xst: &str, xcb: &str) 
         params.push((PARAM_ST, xst));
     }
     pages::LOGIN.render(&LoginData {
-        providers: s.auths.iter().map(|a| a.cfg.name.as_str()).collect(),
+        providers: s
+            .sign_in_providers()
+            .map(|(_, auth)| auth.cfg.name.as_str())
+            .collect(),
         params: encode_pairs(&params),
         redirect_delay: s.cfg.login.redirect_delay,
         remember: s.cfg.login.remember,

@@ -136,6 +136,8 @@ struct Idp {
     keys: Vec<Signer>,
     /// The client secret has to be in the form, not in the header.
     is_picky: bool,
+    /// GitHub Actions has no sign-in, only tokens.
+    has_sign_in: bool,
     /// The token for the next sign-in.
     token: Mutex<String>,
     /// What XKMS has sent to get it.
@@ -152,11 +154,20 @@ impl Idp {
     }
 
     async fn start_with(is_picky: bool, algorithms: &[&'static str]) -> Arc<Self> {
+        Self::start_as(is_picky, true, algorithms).await
+    }
+
+    async fn start_without_sign_in() -> Arc<Self> {
+        Self::start_as(false, false, &["RS256"]).await
+    }
+
+    async fn start_as(is_picky: bool, has_sign_in: bool, algorithms: &[&'static str]) -> Arc<Self> {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let idp = Arc::new(Self {
             issuer: format!("http://{}", listener.local_addr().unwrap()),
             keys: algorithms.iter().map(|name| Signer::new(name)).collect(),
             is_picky,
+            has_sign_in,
             token: Mutex::default(),
             requests: Mutex::default(),
             key_requests: AtomicUsize::new(0),
@@ -235,6 +246,7 @@ async fn start_xkms(providers: Vec<OIDCProviderConfig>, auth_header: &str) -> ax
             key: true,
             ..Default::default()
         },
+        xipher_home_url: "https://xipher.org".into(),
         allowed_callback_urls: vec!["https://xipher.org".into()],
         ..Default::default()
     };
@@ -248,13 +260,16 @@ async fn discovery(State(idp): State<Arc<Idp>>) -> Json<Value> {
     let mut algorithms: Vec<_> = idp.keys.iter().map(|key| key.algorithm).collect();
     // XKMS must never accept these two, whatever a provider says.
     algorithms.extend(["HS256", "none"]);
-    Json(json!({
+    let mut discovery = json!({
         "issuer": issuer,
-        "authorization_endpoint": format!("{issuer}/authorize"),
-        "token_endpoint": format!("{issuer}/token"),
         "jwks_uri": format!("{issuer}/jwks"),
         "id_token_signing_alg_values_supported": algorithms,
-    }))
+    });
+    if idp.has_sign_in {
+        discovery["authorization_endpoint"] = format!("{issuer}/authorize").into();
+        discovery["token_endpoint"] = format!("{issuer}/token").into();
+    }
+    Json(discovery)
 }
 
 async fn jwks(State(idp): State<Arc<Idp>>) -> Json<Value> {
@@ -494,6 +509,89 @@ async fn nobody_waits_for_another_provider() {
     }
     assert_eq!(first.key_requests.load(Ordering::Relaxed), 0);
     assert_eq!(second.key_requests.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn a_provider_without_a_sign_in_only_brings_tokens() {
+    let (github, corp) = (Idp::start_without_sign_in().await, Idp::start(false).await);
+    let github_config = || {
+        let mut config = github.config("github");
+        config.redirect_uri = String::new();
+        // Nobody needs it, so it doesn't matter that it isn't there.
+        config.client_secret.env = "XKMS_NO_SUCH_VARIABLE".into();
+        config.claims.user = String::new();
+        config.claims.group = String::new();
+        config
+    };
+    let sub = "repo:octo-org@123456/octo-repo@456789:ref:refs/heads/main";
+    let token = github.token_with(json!({ "sub": sub, "email": null, "groups": null }));
+    let public_key = SecretKey::new().unwrap().public_key(false).unwrap();
+    let login = format!(
+        "/login?xpk={}&xcb=https://xipher.org",
+        public_key.try_to_string().unwrap()
+    );
+    let open = async |xkms: &axum::Router, address: &str| {
+        send_with(xkms, ("GET", address), ("accept", "text/html")).await
+    };
+    let login_page = "https://xkms.example.com/login";
+
+    for (others, page) in [
+        (vec![], Value::Null),
+        (vec![corp.config("corp")], login_page.into()),
+        (
+            vec![corp.config("corp"), corp.config("other")],
+            login_page.into(),
+        ),
+    ] {
+        let count = others.len();
+        let providers = [vec![github_config()], others].concat();
+        let xkms = start_xkms(providers, "").await;
+        let path = "/api/v1/credential/service";
+        let (status, body) = send(&xkms, "POST", path, &token).await;
+        assert_eq!(status, 200, "{body}");
+        let credential: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(credential["id"], sub);
+
+        // The homepage still makes links for its services.
+        let (_, _, home) = open(&xkms, "/").await;
+        let home = read_page(&home);
+        assert_eq!(home["providerURL"], page);
+        assert_eq!(home["providers"].as_array().unwrap().len(), count + 1);
+        assert_eq!(home["providers"][0]["id"], "github");
+        let id = sub.replace('/', "%2F").replace('@', "%40");
+        let address = format!("/xpk/github/service/{id}/.well-known/xipher");
+        let (status, body) = send(&xkms, "GET", &address, "").await;
+        assert_eq!(status, 200, "{body}");
+        let public: Value = serde_json::from_str(&body).unwrap();
+        let key = SecretKey::parse_secret_key_str(credential["key"].as_str().unwrap()).unwrap();
+        let expected = key.public_key(false).unwrap().try_to_string().unwrap();
+        assert_eq!(public["publicKey"], expected);
+
+        let (status, headers, answer) = open(&xkms, &login).await;
+        match count {
+            0 => {
+                assert_eq!(status, 400);
+                assert!(answer.contains("Nobody can sign in here"), "{answer}");
+            }
+            // Nobody has to choose.
+            1 => {
+                assert_eq!(status, 302);
+                let location = headers[header::LOCATION].to_str().unwrap();
+                assert!(location.starts_with(&corp.issuer), "{location}");
+            }
+            _ => assert_eq!(read_page(&answer)["providers"], json!(["corp", "other"])),
+        }
+        let (status, _, answer) = open(&xkms, &format!("{login}&provider=github")).await;
+        assert_eq!(status, 400);
+        assert!(answer.contains("unknown provider"), "{answer}");
+    }
+
+    // The Helm chart always sets an address.
+    assert!(Authenticator::new(github.config("github")).await.is_ok());
+    let mut config = corp.config("corp");
+    config.redirect_uri = String::new();
+    let error = Authenticator::new(config).await.err().unwrap();
+    assert!(error.contains("redirect_uri is required"), "{error}");
 }
 
 #[tokio::test]
