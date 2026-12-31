@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -72,14 +73,20 @@ test('a secret gets from one person to another, and the app also works without a
     await bob.click('#text');
     await bob.type('Meet me at seven. 🔑');
     await bob.click('[data-action]');
-    const sealed = await bob.until<string>(DONE);
-    assert.match(sealed, /^XCT_[A-Z2-7]+$/);
+    const reply = await bob.until<string>(DONE);
+    assert.match(reply.replace(start, ''), /^#XCT_[A-Z2-7]+$/);
+    assert.equal(await bob.read(`document.querySelector('[data-action] span').textContent`), 'Copy link');
 
-    await alice.click('#tab-work');
-    await alice.click('#text');
-    await alice.type(sealed);
-    await alice.click('[data-action]');
+    // It opens itself.
+    await alice.open(reply);
     assert.equal(await alice.until(DONE), 'Meet me at seven. 🔑');
+
+    // No program takes a link of any length.
+    await bob.click('[data-do=reset]');
+    await bob.click('#text');
+    await bob.type(randomBytes(60_000).toString('base64'));
+    await bob.click('[data-action]');
+    assert.match(await bob.until<string>(DONE), /^XCT_[A-Z2-7]+$/);
     assert.deepEqual([...alice.problems, ...bob.problems], []);
 
     // The key is still there, and everything else comes from the copy in the browser.

@@ -111,6 +111,8 @@ Below **Receive** you find your link. It contains your public key and, if you ha
 1. Copy the link, or share it from your phone.
 2. When you get something back, open it if it is a link. If it is a text that starts with `XCT_`, paste it below **Encrypt or decrypt** and press **Decrypt**.
 
+Such a link is long, and some programs on Windows can't open links of more than 2,081 characters. If nothing happens, copy the link into the address bar of your browser.
+
 The first time, the app asks which key you want to use. See [keys and passwords](#web-keys).
 
 <a id="web-send"></a>
@@ -123,7 +125,7 @@ When you open the link of somebody else, the app shows who you are writing to. Y
 2. Press **Encrypt**.
 3. Copy the result and send it back.
 
-Short results become a link that decrypts itself when the receiver opens it. Longer ones are a text that starts with `XCT_`.
+The result is a link that decrypts itself when the receiver opens it. Only a very long message, with more than about 40 KB after it was compressed, becomes a text that starts with `XCT_`.
 
 > [!WARNING]
 > The name comes from the link, and whoever made the link could write anything there. If you are not sure who sent it to you, ask them in another way.

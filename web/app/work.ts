@@ -8,8 +8,8 @@ import { sheaf } from './sheaf.ts';
 import { showToast } from './toast.ts';
 import { dropVeil, unveil } from './veil.ts';
 
-/** Browsers and most other programs handle addresses up to this length. Longer ciphertext is shared as it is. */
-const LONGEST_LINK = 2000;
+/** The same as `URL_MAX_LENGTH` in `keys.rs`. Longer ciphertext is shared as it is. */
+const LONGEST_LINK = 65_536;
 
 type Mode = 'encrypt' | 'decrypt';
 type Stage = 'input' | 'busy' | 'done';
@@ -160,7 +160,7 @@ async function runText(key: string): Promise<void> {
   }
   if (mode === 'encrypt') {
     const link = `${here()}#${output}`;
-    result = link.length < LONGEST_LINK ? link : output;
+    result = link.length <= LONGEST_LINK ? link : output;
   } else {
     result = output;
   }
